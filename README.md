@@ -12,12 +12,13 @@ credentials, and you can undo what it changed.
 
 ## Get started
 
-gr8 runs on Linux. Today it ships in the gr8s RPM and DEB from the
-[gr8s releases](https://github.com/atgreen/gr8s/releases); a `gr8` package of
-its own is on the way.
+gr8 runs on Linux. Install the RPM or DEB from the
+[latest release](https://github.com/atgreen/gr8/releases), with the gr8s
+package it depends on from the [gr8s releases](https://github.com/atgreen/gr8s/releases),
+then run gr8 in a project:
 
 ```console
-$ sudo dnf install ./gr8s-*.rpm          # or: sudo apt install ./gr8s_*.deb
+$ sudo dnf install ./gr8-*.rpm ./gr8s-*.rpm   # or: sudo apt install ./gr8_*.deb ./gr8s_*.deb
 $ cd ~/my-project
 $ gr8 claude
 gr8: making this machine a gr8s node: sudo systemctl enable --now gr8s-server
@@ -75,6 +76,7 @@ run commands on a gr8s cluster you already have.
 ```console
 $ make test     # go vet and the Go tests
 $ make gr8      # build/gr8
+$ make packages VERSION=v0.1.0   # RPM and DEB in build/release (needs nfpm)
 ```
 
 `testdata/gr8-api-calls.json` and `testdata/gr8-pod.json` record every API call

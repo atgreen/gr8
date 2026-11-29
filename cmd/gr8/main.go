@@ -14,6 +14,9 @@ import (
 	"github.com/atgreen/gr8/internal/sandbox"
 )
 
+// version is the release, set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 type stringList []string
 
 func (list *stringList) String() string     { return fmt.Sprint(*list) }
@@ -46,7 +49,7 @@ func run() int {
 	var options client.Options
 	var readOnly, readWrite, env, allow, publishes, hides stringList
 	var login, logout string
-	var logins, setup, sessions, undo, redo, history, historyVerify bool
+	var logins, setup, sessions, undo, redo, history, historyVerify, showVersion bool
 	var attach string
 	flags := flag.NewFlagSet("gr8", flag.ExitOnError)
 	flags.Usage = func() {
@@ -85,7 +88,12 @@ func run() int {
 	flags.Var(&hides, "hide", "show the command `PATH` (or a pattern, such as .env* or *.pem at any depth) empty and read-only (repeatable)")
 	flags.Var(&publishes, "publish", "serve the sandbox's `PORT`, or HOST:SANDBOX, on this machine's 127.0.0.1 (repeatable)")
 	flags.Var(&env, "env", "also pass environment variable `NAME` (repeatable)")
+	flags.BoolVar(&showVersion, "version", false, "print gr8's version")
 	_ = flags.Parse(os.Args[1:])
+	if showVersion {
+		fmt.Println(version)
+		return 0
+	}
 	if history || historyVerify {
 		// The history is gr8's own, on this host: no cluster needed.
 		home, _ := os.UserHomeDir()

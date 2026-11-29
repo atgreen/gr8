@@ -20,3 +20,39 @@ jobs:
         run: make test
       - name: Build
         run: make gr8
+
+  packages:
+    name: RPM/DEB packaging
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install nfpm 2.48.0 and rpm
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm
+          curl -fsSL --retry 3 -o /tmp/nfpm.tar.gz \
+            https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_x86_64.tar.gz
+          echo "6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750  /tmp/nfpm.tar.gz" | sha256sum -c -
+          sudo tar -C /usr/local/bin -xzf /tmp/nfpm.tar.gz nfpm
+      - name: Build packages
+        run: |
+          make packages VERSION=v0.0.0
+          for package in gr8-0.0.0-1.x86_64.rpm gr8-0.0.0-1.aarch64.rpm \
+                         gr8_0.0.0-1_amd64.deb gr8_0.0.0-1_arm64.deb; do
+            test -f "build/release/$package"
+          done
+      - name: Reject a malformed tag
+        run: |
+          if RELEASE_TAG=v1.2-bad releng/build-packages.sh 2>/dev/null; then
+            echo "build-packages.sh accepted a malformed tag" >&2
+            exit 1
+          fi
+      - name: Check package metadata
+        run: |
+          test "$(rpm -qp --queryformat '%{VERSION} %{RELEASE}' build/release/gr8-0.0.0-1.x86_64.rpm 2>/dev/null)" = "0.0.0 1"
+          rpm -qpR build/release/gr8-0.0.0-1.x86_64.rpm 2>/dev/null | grep -q '^gr8s >= '
+          dpkg-deb --field build/release/gr8_0.0.0-1_amd64.deb Depends | grep -q '^gr8s (>= '
+          test "$(build/release/gr8-linux-amd64 --version)" = v0.0.0
