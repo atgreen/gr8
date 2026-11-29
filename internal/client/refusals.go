@@ -27,6 +27,41 @@ type Refusal struct {
 	Count int
 }
 
+// ProgramRefusal is a host the policy allows, refused to a program it doesn't let reach
+// it (egress.binaries), and how often.
+type ProgramRefusal struct {
+	Host    string
+	Program string
+	OnlyBy  string // the programs that may reach Host, as the rule names them
+	Count   int
+}
+
+// ParseProgramRefusal reads one flow event and returns the program refusal it is, when
+// the node refused POD's program a host the policy allows other programs.
+func ParseProgramRefusal(line []byte, pod string) (ProgramRefusal, bool) {
+	host, ok := ParseRefusal(line, pod)
+	if !ok {
+		return ProgramRefusal{}, false
+	}
+	var flow struct {
+		L7 struct {
+			Rule    string `json:"rule"`
+			Process string `json:"process"`
+		} `json:"l7"`
+	}
+	if json.Unmarshal(line, &flow) != nil || flow.L7.Process == "" {
+		return ProgramRefusal{}, false
+	}
+	// "github.com may be reached only by /usr/bin/git, /usr/libexec/git-core/*, not
+	// /usr/bin/curl under ..."
+	_, onlyBy, found := strings.Cut(flow.L7.Rule, " may be reached only by ")
+	if !found {
+		return ProgramRefusal{}, false
+	}
+	onlyBy, _, _ = strings.Cut(onlyBy, ", not ")
+	return ProgramRefusal{Host: host, Program: flow.L7.Process, OnlyBy: onlyBy}, true
+}
+
 // ParseRefusal reads one flow event, a JSON line from the flows API, and returns the
 // host it refused POD, when it is a refusal by policy of a name lookup or connection.
 func ParseRefusal(line []byte, pod string) (string, bool) {
@@ -59,10 +94,20 @@ func ParseRefusal(line []byte, pod string) (string, bool) {
 // there: a new user's gr8 claude reported api.anthropic.com refused 3 times, from
 // before its policy allowed it, every run after.
 func flowBefore(line []byte, since time.Time) bool {
+	at, _ := flowStamp(line)
+	return !at.IsZero() && at.Before(since)
+}
+
+// flowStamp is when the flow event in line happened, or zero, and on which node.
+func flowStamp(line []byte) (time.Time, string) {
 	var flow struct {
 		Time time.Time `json:"time"`
+		Node string    `json:"node"`
 	}
-	return json.Unmarshal(line, &flow) == nil && !flow.Time.IsZero() && flow.Time.Before(since)
+	if json.Unmarshal(line, &flow) != nil {
+		return time.Time{}, ""
+	}
+	return flow.Time, flow.Node
 }
 
 // refusalWatch collects what the node refuses a run's Pod while it runs, and passes on
@@ -73,20 +118,24 @@ type refusalWatch struct {
 	order     []string
 	decided   map[string]bool // hosts the user answered for, asked once and not told again
 	reached   map[string]int  // hosts the run connected to, for its history
+	programs  []ProgramRefusal
+	received  time.Time // when the last event from node arrived
+	latest    time.Time // the time of the latest event from node, as it wrote it
+	node      string    // the run's node: others' events say nothing of its replay
 	onPending func(host string)
 	since     time.Time // a watch replays recent flows, some from earlier runs
 	cancel    context.CancelFunc
 	done      chan struct{}
 }
 
-// watchRefusals follows the flow events of pod in namespace until Stop. onPending, when
+// watchRefusals follows the flow events of pod, on node, in namespace until Stop. onPending, when
 // given, is called (on its own goroutine) once for each host the node holds pod's
 // connection to while its user decides.
-func watchRefusals(ctx context.Context, clientset kubernetes.Interface, namespace, pod string,
+func watchRefusals(ctx context.Context, clientset kubernetes.Interface, namespace, node, pod string,
 	onPending func(host string)) *refusalWatch {
 	ctx, cancel := context.WithCancel(ctx)
 	watch := &refusalWatch{counts: map[string]int{}, decided: map[string]bool{}, reached: map[string]int{}, onPending: onPending,
-		since: time.Now().Add(-time.Second), cancel: cancel, done: make(chan struct{})}
+		since: time.Now().Add(-time.Second), node: node, cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(watch.done)
 		stream, err := clientset.Discovery().RESTClient().Get().
@@ -104,6 +153,14 @@ func (watch *refusalWatch) read(stream io.Reader, pod string) {
 	scanner := bufio.NewScanner(stream)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 	for scanner.Scan() {
+		if at, node := flowStamp(scanner.Bytes()); watch.node == "" || node == watch.node {
+			watch.mutex.Lock()
+			watch.received = time.Now()
+			if at.After(watch.latest) {
+				watch.latest = at
+			}
+			watch.mutex.Unlock()
+		}
 		if flowBefore(scanner.Bytes(), watch.since) {
 			continue
 		}
@@ -126,6 +183,12 @@ func (watch *refusalWatch) read(stream io.Reader, pod string) {
 			watch.mutex.Unlock()
 			continue
 		}
+		if refusal, ok := ParseProgramRefusal(scanner.Bytes(), pod); ok {
+			watch.mutex.Lock()
+			watch.countProgram(refusal)
+			watch.mutex.Unlock()
+			continue
+		}
 		if host, ok := ParseRefusal(scanner.Bytes(), pod); ok {
 			watch.mutex.Lock()
 			if watch.counts[host] == 0 {
@@ -137,13 +200,10 @@ func (watch *refusalWatch) read(stream io.Reader, pod string) {
 	}
 }
 
-// Stop ends the watch, after a moment for the node's last events to arrive, and returns
-// what was refused, in the order it first was.
+// Stop ends the watch once it has caught up with the run, and returns what was
+// refused, in the order it first was.
 func (watch *refusalWatch) Stop() []Refusal {
-	select {
-	case <-watch.done:
-	case <-time.After(1500 * time.Millisecond):
-	}
+	watch.waitToCatchUp(time.Now(), 50*time.Millisecond)
 	watch.cancel()
 	<-watch.done
 	watch.mutex.Lock()
@@ -155,6 +215,77 @@ func (watch *refusalWatch) Stop() []Refusal {
 		}
 	}
 	return refusals
+}
+
+// A watch replays the namespace's recent events before new ones, and the replay can
+// take seconds to begin and to finish: a command that ends within it has its own
+// events still to come (curl refused in under a second reported nothing). So Stop
+// waits for the run's node's stream to reach ended, or to go quiet after its replay.
+// Each node replays on its own, so another node's new events don't count.
+const (
+	catchUpAtLeast = 1500 * time.Millisecond // for the node's last events to arrive
+	catchUpQuiet   = 1200 * time.Millisecond // a replay pauses up to ~0.85 s for the node's window
+	catchUpSilent  = 4 * time.Second         // a stream that never spoke
+	catchUpAtMost  = 8 * time.Second
+)
+
+// waitToCatchUp waits, checking every tick, until the watch has an event from ended
+// on, or has gone quiet, or ends.
+func (watch *refusalWatch) waitToCatchUp(ended time.Time, tick time.Duration) {
+	for {
+		watch.mutex.Lock()
+		caughtUp := !watch.latest.Before(ended)
+		received := watch.received
+		watch.mutex.Unlock()
+		waited := time.Since(ended)
+		switch {
+		case caughtUp, waited >= catchUpAtMost:
+			return
+		case received.IsZero() && waited >= catchUpSilent:
+			return
+		case !received.IsZero() && waited >= catchUpAtLeast && time.Since(received) >= catchUpQuiet:
+			return
+		}
+		select {
+		case <-watch.done:
+			return
+		case <-time.After(tick):
+		}
+	}
+}
+
+func (watch *refusalWatch) countProgram(refusal ProgramRefusal) {
+	for i := range watch.programs {
+		if watch.programs[i].Host == refusal.Host && watch.programs[i].Program == refusal.Program {
+			watch.programs[i].Count++
+			return
+		}
+	}
+	refusal.Count = 1
+	watch.programs = append(watch.programs, refusal)
+}
+
+// ProgramRefusals is what the run's programs were refused, after Stop.
+func (watch *refusalWatch) ProgramRefusals() []ProgramRefusal {
+	watch.mutex.Lock()
+	defer watch.mutex.Unlock()
+	return slices.Clone(watch.programs)
+}
+
+// ProgramRefusalFooter is what gr8 prints when a run's programs were refused hosts the
+// policy allows others. Adding the host to the policy wouldn't help, so it says which
+// programs may reach it instead.
+func ProgramRefusalFooter(refusals []ProgramRefusal) string {
+	var out strings.Builder
+	for _, refusal := range refusals {
+		times := ""
+		if refusal.Count > 1 {
+			times = fmt.Sprintf(" (%d times)", refusal.Count)
+		}
+		fmt.Fprintf(&out, "gr8: the policy refused %s to %s%s: only %s may reach it\n",
+			refusal.Host, refusal.Program, times, refusal.OnlyBy)
+	}
+	return out.String()
 }
 
 // RefusalFooter is what gr8 prints when a run is refused hosts.

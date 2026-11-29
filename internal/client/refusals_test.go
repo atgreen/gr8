@@ -4,6 +4,8 @@
 package client
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -173,4 +175,55 @@ func TestDenyAlwaysRemembersTheHostAndStopsAsking(t *testing.T) {
 		!slices.Equal(policy.Spec.Refuse, []string{"raw.githubusercontent.com", "*.tracker.example"}) {
 		t.Errorf("updated policy %+v, %v:\n%s", policy.Spec, err, raw)
 	}
+}
+
+func TestAProgramRefusedAnAllowedHostIsToldApart(t *testing.T) {
+	pod := "gr8-sh-zg8fc"
+	line := `{"verdict":"DROPPED","direction":"egress","protocol":"TCP","peerAddress":"140.82.114.4","peerPort":443,"l7":{"type":"egress","host":"github.com","rule":"github.com may be reached only by /usr/bin/git, /usr/libexec/git-core/*, not /usr/bin/curl under /usr/bin/bash under /usr/bin/gr8","process":"/usr/bin/curl"},"peerName":"github.com","reason":"POLICY","namespace":"gr8","pod":"gr8-sh-zg8fc"}`
+	got, ok := ParseProgramRefusal([]byte(line), pod)
+	want := ProgramRefusal{Host: "github.com", Program: "/usr/bin/curl", OnlyBy: "/usr/bin/git, /usr/libexec/git-core/*"}
+	if !ok || got != want {
+		t.Fatalf("ParseProgramRefusal = %+v, %v; want %+v", got, ok, want)
+	}
+	plain := `{"verdict":"DROPPED","l7":{"type":"egress","host":"pypi.org"},"reason":"POLICY","pod":"gr8-sh-zg8fc"}`
+	if _, ok := ParseProgramRefusal([]byte(plain), pod); ok {
+		t.Error("a host the policy doesn't allow is not a program refusal")
+	}
+	watch := &refusalWatch{counts: map[string]int{}, decided: map[string]bool{}, done: make(chan struct{})}
+	watch.read(strings.NewReader(line+"\n"+line+"\n"+plain+"\n"), pod)
+	if hosts := watch.order; len(hosts) != 1 || hosts[0] != "pypi.org" {
+		t.Errorf("host refusals %v, want only pypi.org: adding github.com to the policy wouldn't help", hosts)
+	}
+	footer := ProgramRefusalFooter(watch.ProgramRefusals())
+	if footer != "gr8: the policy refused github.com to /usr/bin/curl (2 times): only /usr/bin/git, /usr/libexec/git-core/* may reach it\n" {
+		t.Errorf("footer %q", footer)
+	}
+}
+
+func TestStopWaitsForAReplayThatStartsLate(t *testing.T) {
+	ended := time.Now()
+	watch := &refusalWatch{counts: map[string]int{}, decided: map[string]bool{}, node: "here", done: make(chan struct{})}
+	pod := "gr8-sh-late"
+	stamp := func(offset time.Duration) string { return ended.Add(offset).UTC().Format(time.RFC3339Nano) }
+	refused := fmt.Sprintf(`{"verdict":"DROPPED","l7":{"type":"egress","host":"pypi.org"},"reason":"POLICY","pod":%q,"node":"here","time":%q}`,
+		pod, stamp(-200*time.Millisecond))
+	elsewhere := fmt.Sprintf(`{"verdict":"FORWARDED","pod":"other","node":"there","time":%q}`, stamp(time.Millisecond))
+	later := fmt.Sprintf(`{"verdict":"FORWARDED","pod":"other","node":"here","time":%q}`, stamp(time.Millisecond))
+	// Another node is live at once; this one's replay begins 2 s after the run ends,
+	// past the old 1.5 s wait.
+	stream, writer := io.Pipe()
+	go func() {
+		fmt.Fprintln(writer, elsewhere)
+		time.Sleep(2 * time.Second)
+		fmt.Fprintln(writer, refused)
+		fmt.Fprintln(writer, later)
+	}()
+	go watch.read(stream, pod)
+	watch.waitToCatchUp(ended, 10*time.Millisecond)
+	watch.mutex.Lock()
+	defer watch.mutex.Unlock()
+	if watch.counts["pypi.org"] != 1 {
+		t.Errorf("Stop gave up before the replay brought the run's refusal: %v", watch.counts)
+	}
+	writer.Close()
 }

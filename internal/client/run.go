@@ -208,6 +208,20 @@ func Run(options Options) (int, error) {
 			cleanup(func() { deletePolicyCredentials(clientset, pod, credentials, profile) })
 		}
 	}
+	// The run's SandboxProfile narrows hosts the allow policy opens, as egress.binaries
+	// does, so it goes first too: made after the Pod, a quick command could reach a host
+	// with a program the profile refuses before the node knew it.
+	if policy != nil {
+		if egress := policy.Spec.egressJSON(); egress != nil {
+			if err := postObject(ctx, clientset, sandboxProfiles,
+				RunSandboxProfile(pod.Namespace, pod.Name, filepath.Base(options.Command[0]), egress), "the SandboxProfile"); err != nil {
+				return 0, err
+			}
+			if !options.Keep {
+				cleanup(func() { deleteRunSandboxProfile(clientset, pod.Name) })
+			}
+		}
+	}
 	pod, err = clientset.CoreV1().Pods(options.Namespace).Create(ctx, pod, metav1.CreateOptions{})
 	if err != nil {
 		return 0, fmt.Errorf("creating the Pod: %w", err)
@@ -218,15 +232,6 @@ func Run(options Options) (int, error) {
 	}
 	if policy != nil {
 		adoptPolicyCredentials(ctx, clientset, pod, credentials, profile)
-		if egress := policy.Spec.egressJSON(); egress != nil {
-			if err := postObject(ctx, clientset, sandboxProfiles,
-				RunSandboxProfile(pod.Namespace, pod.Name, filepath.Base(options.Command[0]), egress), "the SandboxProfile"); err != nil {
-				return 0, err
-			}
-			if !options.Keep {
-				cleanup(func() { deleteRunSandboxProfile(clientset, pod.Name) })
-			}
-		}
 	}
 	if err := waitRunning(ctx, clientset, pod); err != nil {
 		return 0, err
@@ -269,7 +274,7 @@ func Run(options Options) (int, error) {
 			}
 		}
 	}
-	refused := watchRefusals(ctx, clientset, options.Namespace, pod.Name, onPending)
+	refused := watchRefusals(ctx, clientset, options.Namespace, pod.Spec.NodeName, pod.Name, onPending)
 	cleanup(func() {
 		if madePolicy.Load() {
 			deleteAllowPolicy(clientset, pod.Name)
@@ -349,15 +354,20 @@ func Run(options Options) (int, error) {
 	refusals := refused.Stop()
 	record := RunRecord{Start: started, End: time.Now(), Dir: cwd, Command: options.Command, Exit: status,
 		Pod: pod.Name, Reached: refused.Reached(), Changed: changed}
-	if len(refusals) > 0 {
+	programRefusals := refused.ProgramRefusals()
+	if len(refusals)+len(programRefusals) > 0 {
 		record.Refused = map[string]int{}
 		for _, refusal := range refusals {
 			record.Refused[refusal.Host] = refusal.Count
+		}
+		for _, refusal := range programRefusals {
+			record.Refused[refusal.Host+" by "+refusal.Program] += refusal.Count
 		}
 	}
 	if err := appendHistory(home, record); err != nil {
 		options.logf("no history for this run: %v", err)
 	}
+	fmt.Fprint(os.Stderr, ProgramRefusalFooter(programRefusals))
 	offerToAllow(notRefusedBy(refuse, refusals), options.policyFile, options.Command[0], home, ask)
 	return status, err
 }

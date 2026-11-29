@@ -16,6 +16,19 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   another cluster for the command: `gr8 --env KUBECONFIG --ro ~/.kube/work bash`
   gives a shell whose kubectl works on that cluster, while gr8 runs it on this one.
 
+### Fixed
+
+- **Security:** a policy's `egress.binaries`, which lets only named programs reach a
+  host, could let any program reach it in a command's first moments: gr8 made the
+  run's SandboxProfile after its Pod. It is now made first (podster-1npq).
+- A program refused a host the policy allows is reported as such ("the policy refused
+  github.com to /usr/bin/curl: only /usr/bin/git may reach it"), not with advice to
+  add the host, which wouldn't help.
+- A command that ends in its first second or two no longer loses its refusal report:
+  gr8 waits for its node's flow events to catch up (podster-83u4).
+- A fast command at a terminal no longer ends with client-go's "Encoding terminal size
+  failed" or a needless "reconnecting" banner.
+
 ### Changed
 
 - gr8 reads the kubeconfig its setup wrote, `~/.config/gr8/kubeconfig`, before
