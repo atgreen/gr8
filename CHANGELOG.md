@@ -7,6 +7,8 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+## [v0.1.2] — 2026-11-29
+
 ### Added
 
 - `install.sh` installs gr8 and gr8s from the newest release, or `GR8_VERSION`, on
@@ -25,6 +27,8 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Changed
 
+- gr8 needs, and its release carries, gr8s 1.37.2+gr8s.11, which carries the
+  sandbox's pause image, so no new node fetches it before its first Pod.
 - `gr8 --setup`, and so `install.sh`, has this machine's node fetch the sandbox's
   image once it is ready, with a spinner showing what the node is doing, so a new
   machine's first `gr8` run starts in under a second rather than waiting a quarter
@@ -130,6 +134,7 @@ Fixes from a security review of this release (podster-1gmg):
   `$KUBECONFIG`, not after: a `$KUBECONFIG` for some other cluster no longer sends
   gr8's runs there.
 
-[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.2...HEAD
+[v0.1.2]: https://github.com/atgreen/gr8/compare/v0.1.1...v0.1.2
 [v0.1.1]: https://github.com/atgreen/gr8/compare/v0.1.0...v0.1.1
 [v0.1.0]: https://github.com/atgreen/gr8/releases/tag/v0.1.0
