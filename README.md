@@ -102,6 +102,10 @@ Install gr8 and the gr8s it runs on, on an RPM- or DEB-based distribution:
 curl -fsSL https://raw.githubusercontent.com/atgreen/gr8/main/install.sh | sh
 ```
 
+<p align="center">
+  <img src="docs/install.gif" width="100%" alt="On a fresh Fedora 44 machine, the install one-liner downloads the gr8 and gr8s packages with progress bars, installs them with rpm, starts gr8s and saves the user's gr8 kubeconfig. Then gr8 runs bash -c 'whoami; curl https://example.com' in a sandbox: it prints demo, gr8 asks whether bash may reach example.com, the user answers no, and curl's connection is refused.">
+</p>
+
 The script installs the newest [release](https://github.com/atgreen/gr8/releases)'s
 gr8 and gr8s packages for your machine, after checking them against the release's
 `SHA256SUMS`, with rpm or dpkg, and then starts gr8s and saves your gr8
