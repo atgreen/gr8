@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"sigs.k8s.io/yaml"
 )
@@ -194,6 +195,9 @@ const StandInToken = "gr8s-injected"
 // sandbox sees it: with StandInToken at each of keys (paths split on /), keeping
 // everything else, in the file's own format (YAML for .yaml and .yml, else JSON).
 // Without keys, every accessToken and refreshToken (StandInCredentials).
+// standInNow prefixes a StandInFile key whose value becomes the current time.
+const standInNow = "@now:"
+
 func StandInFile(path string, contents []byte, keys []string) ([]byte, error) {
 	if len(keys) == 0 {
 		return StandInCredentials(contents)
@@ -211,6 +215,12 @@ func StandInFile(path string, contents []byte, keys []string) ([]byte, error) {
 		return nil, err
 	}
 	for _, key := range keys {
+		// @now:KEY marks when the tokens were last refreshed: now, in the stand-in, so
+		// a tool that can't see a stand-in's expiry doesn't take it for stale.
+		value := any(StandInToken)
+		if refreshed, ok := strings.CutPrefix(key, standInNow); ok {
+			key, value = refreshed, time.Now().UTC().Format(time.RFC3339)
+		}
 		parts := strings.Split(key, "/")
 		object := document
 		for _, part := range parts[:len(parts)-1] {
@@ -223,7 +233,7 @@ func StandInFile(path string, contents []byte, keys []string) ([]byte, error) {
 		}
 		if object != nil {
 			if _, ok := object[parts[len(parts)-1]]; ok {
-				object[parts[len(parts)-1]] = StandInToken
+				object[parts[len(parts)-1]] = value
 			}
 		}
 	}

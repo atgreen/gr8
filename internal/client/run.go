@@ -391,11 +391,9 @@ func Run(options Options) (int, error) {
 		fmt.Fprintf(os.Stderr, "gr8: %s made %s, which can run commands later, outside the sandbox: check it before you trust it\n",
 			filepath.Base(options.Command[0]), name)
 	}
-	for _, path := range homeProtect {
-		if !homeProtectedBefore[path] && existing([]string{path})[path] {
-			fmt.Fprintf(os.Stderr, "gr8: %s made %s, which can run commands later, outside the sandbox: check it before you trust it\n",
-				filepath.Base(options.Command[0]), path)
-		}
+	for _, path := range protectedMadeInHome(options.Command[0], home, options.ReadWrite, homeProtectedBefore) {
+		fmt.Fprintf(os.Stderr, "gr8: %s made %s, which can run commands later, outside the sandbox: check it before you trust it\n",
+			filepath.Base(options.Command[0]), path)
 	}
 	refusals := refused.Stop()
 	record := RunRecord{Start: started, End: time.Now(), Dir: cwd, Command: options.Command, Exit: status,

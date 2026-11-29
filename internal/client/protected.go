@@ -6,6 +6,7 @@ package client
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/atgreen/gr8/internal/sandbox"
 )
@@ -42,23 +43,48 @@ func protectedMade(dir string, before map[string]bool) []string {
 // but Claude Code rewrites it on every run, so it stays writable.
 var protectedInHome = map[string][]string{
 	"claude": {".claude/settings.json", ".claude/settings.local.json", ".claude/plugins"},
+	// Codex's config and its profiles name notify, MCP servers, hooks and auth
+	// commands; hooks.json and .env are read at start and rules decide what it runs
+	// unasked; and packages holds the standalone installer's codex, the one ~/.local/bin
+	// links to.
+	"codex": {".codex/config.toml", ".codex/*.config.toml", ".codex/hooks.json", ".codex/.env",
+		".codex/rules", ".codex/packages"},
 }
 
 // homeProtected are command's protectedInHome paths, absolute, that lie in one of
 // readWrite, the directories the run may write: only there can the sandbox change
 // them.
+// A name with a * stands for those it matches now: only an existing file can be kept
+// read-only, and a match made later is told of like any other (see protectedMadeInHome).
 func homeProtected(command, home string, readWrite []string) []string {
 	var paths []string
 	for _, name := range protectedInHome[filepath.Base(command)] {
-		path := filepath.Join(home, name)
-		for _, grant := range readWrite {
-			if grant = filepath.Clean(grant); path != grant && within(path, grant) {
-				paths = append(paths, path)
-				break
+		candidates := []string{filepath.Join(home, name)}
+		if strings.Contains(name, "*") {
+			candidates, _ = filepath.Glob(filepath.Join(home, name))
+		}
+		for _, path := range candidates {
+			for _, grant := range readWrite {
+				if grant = filepath.Clean(grant); path != grant && within(path, grant) {
+					paths = append(paths, path)
+					break
+				}
 			}
 		}
 	}
 	return paths
+}
+
+// protectedMadeInHome are command's protectedInHome paths in readWrite that exist
+// now but were not in before: ones the run made.
+func protectedMadeInHome(command, home string, readWrite []string, before map[string]bool) []string {
+	var made []string
+	for _, path := range homeProtected(command, home, readWrite) {
+		if !before[path] && existing([]string{path})[path] {
+			made = append(made, path)
+		}
+	}
+	return made
 }
 
 // existing are the paths that exist.

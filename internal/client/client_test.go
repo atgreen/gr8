@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -439,5 +440,79 @@ func TestAnAgentsOwnHostConfigStaysReadOnlyInItsWritableState(t *testing.T) {
 	}
 	if got := existing([]string{present, filepath.Join(dir, "plugins")}); !reflect.DeepEqual(got, map[string]bool{present: true}) {
 		t.Errorf("existing = %v", got)
+	}
+}
+
+func TestCodexIsToldItsContextAsDeveloperInstructions(t *testing.T) {
+	got := WithAgentContext([]string{"codex", "exec", "hi"}, "run-gr8-codex-abcde")
+	if len(got) != 5 || got[1] != "-c" || got[3] != "exec" {
+		t.Fatalf("codex: %q", got)
+	}
+	value, ok := strings.CutPrefix(got[2], "developer_instructions=")
+	if !ok || !strings.HasPrefix(value, `"`) || !strings.HasSuffix(value, `"`) {
+		t.Fatalf("not a TOML string: %q", got[2])
+	}
+	// A TOML basic string: no raw newline or unescaped quote inside.
+	inner := value[1 : len(value)-1]
+	if strings.ContainsAny(inner, "\n\r\t") {
+		t.Errorf("raw control characters in %q", inner)
+	}
+	for i := range len(inner) {
+		if inner[i] == '"' && (i == 0 || inner[i-1] != '\\') {
+			t.Errorf("unescaped quote at %d in %q", i, inner)
+			break
+		}
+	}
+	if !strings.Contains(inner, `\n- Containers and Kubernetes`) || !strings.Contains(inner, `\"could not resolve host\"`) {
+		t.Errorf("context not escaped as expected: %q", inner[:120])
+	}
+	if got := tomlString("a\"b\\c\nd\x01"); got != `"a\"b\\c\nd\u0001"` {
+		t.Errorf("tomlString = %s", got)
+	}
+	// The user's own developer_instructions win, however they pass -c.
+	for _, own := range [][]string{
+		{"codex", "-c", "developer_instructions=\"mine\""},
+		{"codex", "--config", "developer_instructions=\"mine\""},
+		{"codex", "-c=developer_instructions=\"mine\""},
+		{"codex", "--config=developer_instructions=\"mine\""},
+	} {
+		if got := WithAgentContext(own, ""); !reflect.DeepEqual(got, own) {
+			t.Errorf("a user's own developer_instructions were overridden: %q", got)
+		}
+	}
+	// Another -c doesn't count as theirs.
+	if got := WithAgentContext([]string{"codex", "-c", "model=\"o4\""}, ""); len(got) != 5 {
+		t.Errorf("another -c stopped the context: %q", got)
+	}
+}
+
+func TestCodexGetsItsHomeAndItsHostConfigStaysReadOnly(t *testing.T) {
+	home := t.TempDir()
+	grant := Profile("/usr/bin/codex", home, nil)
+	if !slices.Contains(grant.ReadWrite, filepath.Join(home, ".codex")) || !slices.Contains(grant.Directories, filepath.Join(home, ".codex")) {
+		t.Errorf("codex's home isn't granted: %+v", grant)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"config.toml", "work.config.toml"} {
+		if err := os.WriteFile(filepath.Join(home, ".codex", name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := homeProtected("codex", home, grant.ReadWrite)
+	for _, want := range []string{".codex/config.toml", ".codex/work.config.toml", ".codex/hooks.json", ".codex/.env",
+		".codex/rules", ".codex/packages"} {
+		if !slices.Contains(got, filepath.Join(home, want)) {
+			t.Errorf("%s isn't protected: %q", want, got)
+		}
+	}
+	// A profile file made during the run is told of.
+	before := existing(got)
+	if err := os.WriteFile(filepath.Join(home, ".codex", "new.config.toml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if made := protectedMadeInHome("codex", home, grant.ReadWrite, before); !reflect.DeepEqual(made, []string{filepath.Join(home, ".codex/new.config.toml")}) {
+		t.Errorf("made %q", made)
 	}
 }
