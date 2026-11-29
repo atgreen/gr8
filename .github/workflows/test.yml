@@ -53,10 +53,10 @@ jobs:
       - name: Check package metadata
         run: |
           test "$(rpm -qp --queryformat '%{VERSION} %{RELEASE}' build/release/gr8-0.0.0-1.x86_64.rpm 2>/dev/null)" = "0.0.0 1"
-          rpm -qpR build/release/gr8-0.0.0-1.x86_64.rpm 2>/dev/null | grep -q '^gr8s >= '
-          dpkg-deb --field build/release/gr8_0.0.0-1_amd64.deb Depends | grep -q '^gr8s (>= '
+          rpm -qpR build/release/gr8-0.0.0-1.x86_64.rpm 2>/dev/null | grep '^gr8s >= ' >/dev/null
+          dpkg-deb --field build/release/gr8_0.0.0-1_amd64.deb Depends | grep '^gr8s (>= ' >/dev/null
           # The gr8s the package needs is the one each release carries.
           gr8s=$(cat releng/gr8s-release); gr8s=${gr8s#v}; gr8s=${gr8s%-gr8s.*}+gr8s.${gr8s##*-gr8s.}
-          dpkg-deb --field build/release/gr8_0.0.0-1_amd64.deb Depends | grep -qxF "gr8s (>= $gr8s)"
-          rpm -qpR build/release/gr8-0.0.0-1.x86_64.rpm 2>/dev/null | grep -qxF "gr8s >= $gr8s"
+          dpkg-deb --field build/release/gr8_0.0.0-1_amd64.deb Depends | grep -xF "gr8s (>= $gr8s)" >/dev/null
+          rpm -qpR build/release/gr8-0.0.0-1.x86_64.rpm 2>/dev/null | grep -xF "gr8s >= $gr8s" >/dev/null
           test "$(build/release/gr8-linux-amd64 --version)" = v0.0.0
