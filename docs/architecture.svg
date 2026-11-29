@@ -1,53 +1,80 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="830" viewBox="0 0 800 830" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="450" viewBox="0 0 1000 450" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
   <title id="title">gr8 architecture</title>
-  <desc id="desc">On your Linux machine, the gr8 sandbox runs Claude, Codex or any command natively, confined by Landlock, namespaces and cgroups, with project files, existing tools and a private home. Its traffic passes synthetic DNS, eBPF policy and an egress proxy, run by gr8s, which holds trusted policy, credentials and telemetry. Authorized services are reached through the egress proxy; unauthorized endpoints are denied.</desc>
-  <rect x="0" y="0" width="800" height="830" rx="20" fill="#ffffff"/>
+  <desc id="desc">On your Linux machine, the agent runs as native processes in a gr8 sandbox inside a Pod network namespace. Landlock limits its files to the project, a private home and read-only tools; cgroups limit CPU and memory. All of its network traffic meets eBPF policy: name lookups go to synthetic DNS, which answers only allowed names; connections to allowed names go to the egress proxy, which checks the host and the program and injects real credentials from a store outside the sandbox before reaching authorized services. Everything else is dropped: unauthorized endpoints are denied. gr8s holds the policy, credentials and flow telemetry.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#14907f"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="450" rx="18" fill="#ffffff"/>
 
   <!-- Your Linux machine -->
-  <rect x="28" y="28" width="712" height="584" rx="28" fill="#f8fafc" stroke="#64748b" stroke-width="2"/>
-  <text x="60" y="82" font-size="21" font-weight="700" fill="#111827">YOUR LINUX MACHINE</text>
+  <rect x="12" y="12" width="782" height="426" rx="20" fill="#f8fafc" stroke="#64748b" stroke-width="2"/>
+  <text x="32" y="40" font-size="15" font-weight="700" fill="#111827" letter-spacing="0.5">YOUR LINUX MACHINE</text>
+
+  <!-- Pod network namespace -->
+  <rect x="28" y="54" width="314" height="300" rx="14" fill="none" stroke="#14907f" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="44" y="76" font-size="13" fill="#14907f">Pod network namespace</text>
 
   <!-- gr8 sandbox -->
-  <rect x="60" y="102" width="648" height="310" rx="20" fill="#eaf4f3" stroke="#14907f" stroke-width="3"/>
-  <text x="384" y="140" font-size="21" font-weight="700" fill="#14907f" text-anchor="middle">gr8 SANDBOX</text>
-  <rect x="158" y="160" width="452" height="80" rx="14" fill="#d8dee4"/>
-  <text x="384" y="197" font-size="25" font-weight="700" fill="#111827" text-anchor="middle">Claude · Codex · Any command</text>
-  <text x="384" y="225" font-size="17" fill="#111827" text-anchor="middle">Native execution</text>
+  <rect x="40" y="86" width="290" height="254" rx="12" fill="#eaf4f3" stroke="#14907f" stroke-width="2.5"/>
+  <text x="185" y="110" font-size="16" font-weight="700" fill="#14907f" text-anchor="middle">gr8 SANDBOX</text>
+  <rect x="54" y="122" width="262" height="62" rx="10" fill="#d8dee4"/>
+  <text x="185" y="149" font-size="16" font-weight="700" fill="#111827" text-anchor="middle">Claude · Codex · any command</text>
+  <text x="185" y="171" font-size="13" fill="#374151" text-anchor="middle">native processes, your tools</text>
 
-  <g font-size="20" fill="#111827" text-anchor="middle">
-    <rect x="82" y="282" width="190" height="52" rx="10" fill="#d5e9e7" stroke="#14907f" stroke-width="2"/>
-    <text x="177" y="315">Landlock</text>
-    <rect x="289" y="282" width="190" height="52" rx="10" fill="#d5e9e7" stroke="#14907f" stroke-width="2"/>
-    <text x="384" y="315">Namespaces</text>
-    <rect x="496" y="282" width="190" height="52" rx="10" fill="#d5e9e7" stroke="#14907f" stroke-width="2"/>
-    <text x="591" y="315">Cgroups</text>
-  </g>
-  <text x="384" y="380" font-size="19" fill="#111827" text-anchor="middle">Project files · Existing tools · Private home</text>
+  <rect x="54" y="198" width="262" height="64" rx="10" fill="#d5e9e7" stroke="#14907f" stroke-width="1.5"/>
+  <text x="185" y="222" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Files · Landlock</text>
+  <text x="185" y="244" font-size="13" fill="#374151" text-anchor="middle">project rw · private home · tools ro</text>
+  <rect x="54" y="274" width="262" height="52" rx="10" fill="#d5e9e7" stroke="#14907f" stroke-width="1.5"/>
+  <text x="185" y="297" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Limits · cgroups</text>
+  <text x="185" y="316" font-size="13" fill="#374151" text-anchor="middle">CPU · memory</text>
 
-  <!-- Sandbox to the network controls -->
-  <line x1="384" y1="412" x2="384" y2="446" stroke="#14907f" stroke-width="3"/>
+  <!-- Network: every packet meets eBPF policy -->
+  <line x1="330" y1="153" x2="384" y2="153" stroke="#14907f" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="363" y="143" font-size="11" fill="#374151" text-anchor="middle">all</text>
 
-  <g font-size="20" fill="#111827" text-anchor="middle">
-    <rect x="60" y="446" width="206" height="64" rx="10" fill="#dcecea" stroke="#14907f" stroke-width="2"/>
-    <text x="163" y="485">Synthetic DNS</text>
-    <rect x="281" y="446" width="206" height="64" rx="10" fill="#dcecea" stroke="#14907f" stroke-width="2"/>
-    <text x="384" y="485">eBPF policy</text>
-    <rect x="502" y="446" width="206" height="64" rx="10" fill="#dcecea" stroke="#14907f" stroke-width="2"/>
-    <text x="605" y="485">Egress proxy</text>
-  </g>
+  <rect x="388" y="122" width="170" height="62" rx="10" fill="#dcecea" stroke="#14907f" stroke-width="2"/>
+  <text x="473" y="149" font-size="16" font-weight="700" fill="#111827" text-anchor="middle">eBPF policy</text>
+  <text x="473" y="170" font-size="12" fill="#374151" text-anchor="middle">in the kernel</text>
 
-  <rect x="60" y="530" width="648" height="52" rx="10" fill="#e5e8ec"/>
-  <text x="384" y="563" font-size="19" fill="#111827" text-anchor="middle">gr8s · Trusted policy, credentials and telemetry</text>
+  <!-- DNS -->
+  <rect x="388" y="40" width="170" height="54" rx="10" fill="#dcecea" stroke="#14907f" stroke-width="2"/>
+  <text x="473" y="63" font-size="16" font-weight="700" fill="#111827" text-anchor="middle">Synthetic DNS</text>
+  <text x="473" y="82" font-size="12" fill="#374151" text-anchor="middle">answers allowed names only</text>
+  <line x1="473" y1="122" x2="473" y2="98" stroke="#14907f" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="482" y="113" font-size="12" fill="#374151">lookups</text>
 
-  <!-- Egress proxy to authorized services -->
-  <polyline points="605,510 605,520 724,520 724,738 596,738" fill="none" stroke="#14907f" stroke-width="3"/>
+  <!-- Proxy -->
+  <rect x="604" y="122" width="170" height="62" rx="10" fill="#dcecea" stroke="#14907f" stroke-width="2"/>
+  <text x="689" y="149" font-size="16" font-weight="700" fill="#111827" text-anchor="middle">Egress proxy</text>
+  <text x="689" y="170" font-size="12" fill="#374151" text-anchor="middle">host · program · request</text>
+  <line x1="558" y1="153" x2="600" y2="153" stroke="#14907f" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="579" y="144" font-size="12" fill="#374151" text-anchor="middle">allowed</text>
+
+  <!-- Credential store, outside the sandbox -->
+  <rect x="604" y="236" width="170" height="62" rx="10" fill="#fff7e6" stroke="#b7791f" stroke-width="2"/>
+  <text x="689" y="262" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Credential store</text>
+  <text x="689" y="282" font-size="12" fill="#374151" text-anchor="middle">real keys and tokens</text>
+  <line x1="689" y1="236" x2="689" y2="188" stroke="#b7791f" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <text x="697" y="217" font-size="12" fill="#374151">injected on the way out</text>
+
+  <!-- gr8s -->
+  <rect x="28" y="370" width="746" height="50" rx="10" fill="#e5e8ec"/>
+  <text x="401" y="401" font-size="15" fill="#111827" text-anchor="middle">gr8s · trusted policy, credentials and flow telemetry, outside the sandbox</text>
 
   <!-- Outside -->
-  <rect x="70" y="684" width="272" height="106" rx="12" fill="#fdf1f1" stroke="#dc2626" stroke-width="2.5"/>
-  <text x="206" y="727" font-size="20" fill="#111827" text-anchor="middle">Unauthorized endpoints</text>
-  <text x="206" y="757" font-size="20" font-weight="700" fill="#dc2626" text-anchor="middle">DENIED</text>
+  <rect x="822" y="122" width="164" height="62" rx="10" fill="#e7f5ec" stroke="#16a34a" stroke-width="2.5"/>
+  <text x="904" y="149" font-size="15" fill="#111827" text-anchor="middle">Authorized</text>
+  <text x="904" y="170" font-size="15" fill="#111827" text-anchor="middle">services</text>
+  <line x1="774" y1="153" x2="818" y2="153" stroke="#14907f" stroke-width="2.5" marker-end="url(#arrow)"/>
 
-  <rect x="414" y="684" width="182" height="106" rx="12" fill="#e7f5ec" stroke="#16a34a" stroke-width="2.5"/>
-  <text x="505" y="727" font-size="20" fill="#111827" text-anchor="middle">Authorized</text>
-  <text x="505" y="757" font-size="20" fill="#111827" text-anchor="middle">services</text>
+  <rect x="822" y="300" width="164" height="62" rx="10" fill="#fdf1f1" stroke="#dc2626" stroke-width="2.5"/>
+  <text x="904" y="326" font-size="15" fill="#111827" text-anchor="middle">Unauthorized</text>
+  <text x="904" y="348" font-size="15" font-weight="700" fill="#dc2626" text-anchor="middle">DENIED</text>
+  <polyline points="473,184 473,331 818,331" fill="none" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#arrow-red)"/>
+  <text x="481" y="322" font-size="12" fill="#dc2626">everything else: addresses, IPv6, other ports</text>
 </svg>

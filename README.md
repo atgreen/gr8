@@ -16,7 +16,7 @@ Keep your terminal, your tools, your source code, your desktop and your GPU. No 
 Your agent runs locally. Its permissions are not yours.
 
 <p align="center">
-  <img src="docs/architecture.svg" width="640" alt="On your Linux machine, the gr8 sandbox runs Claude, Codex or any command natively under Landlock, namespaces and cgroups, with project files, existing tools and a private home. Its traffic passes synthetic DNS, eBPF policy and an egress proxy, run by gr8s, which holds trusted policy, credentials and telemetry. Authorized services are reached through the egress proxy; unauthorized endpoints are denied.">
+  <img src="docs/architecture.svg" width="100%" alt="On your Linux machine, the agent runs as native processes in a gr8 sandbox inside a Pod network namespace. Landlock limits its files to the project, a private home and read-only tools; cgroups limit CPU and memory. All its traffic meets eBPF policy in the kernel: lookups go to synthetic DNS, which answers only allowed names; connections to allowed names go to the egress proxy, which checks host, program and request and injects real credentials from a store outside the sandbox on the way to authorized services. Everything else is denied. gr8s holds the policy, credentials and flow telemetry.">
 </p>
 
 ## Why gr8?
@@ -27,10 +27,10 @@ gr8 puts an independently enforced security boundary around the agent and its su
 
 | Threat | Protection |
 |---|---|
-| Prompt injection leading to data theft | Default-deny network policy |
+| Data exfiltration after a prompt injection | Default-deny network policy |
 | Connections to unauthorized IP addresses | Kernel-enforced network isolation |
 | DNS-based data exfiltration | Policy-controlled synthetic DNS |
-| Stolen API keys and OAuth tokens | Credentials held outside the sandbox |
+| Theft of API keys and OAuth tokens | Real credentials kept out of the sandbox |
 | Unauthorized use of approved services | Program-specific network permissions |
 | Access to SSH keys and personal files | Private home directory and Landlock |
 | Persistent malicious Git hooks or IDE configuration | Protection of existing execution-sensitive files |
@@ -38,22 +38,29 @@ gr8 puts an independently enforced security boundary around the agent and its su
 | Runaway builds and resource consumption | CPU and memory limits |
 | Hidden network activity | DNS, connection and HTTP request auditing |
 
+gr8 limits where data can go, not what an agent sends to the places you allow. An
+agent that can reach an authorized service, such as a repository it can push to or
+a model API, can still disclose what it can read through that service. Narrow each
+service to the programs, paths and methods that need it, and hide what the agent
+doesn't need to see.
+
 ## Get started
 
 gr8 runs on Linux 6.6 or later, with Landlock and TCX eBPF support.
 
-Download the packages from the [gr8 releases](https://github.com/atgreen/gr8/releases) and [gr8s releases](https://github.com/atgreen/gr8s/releases).
+Download the packages for your architecture from the [latest release](https://github.com/atgreen/gr8/releases/latest).
+Each release carries the gr8s packages it needs.
 
 Fedora and RPM-based distributions:
 
 ```sh
-sudo dnf install ./gr8-*.rpm ./gr8s-*.rpm
+sudo dnf install ./gr8*.rpm
 ```
 
 Debian and Ubuntu:
 
 ```sh
-sudo apt install ./gr8_*.deb ./gr8s_*.deb
+sudo apt install ./gr8*.deb
 ```
 
 Then:
@@ -89,9 +96,28 @@ An agent cannot bypass its network policy simply by ignoring proxy environment v
 
 Allowing a hostname does not have to mean allowing every program to communicate with it.
 
-For example, authorize the GitHub CLI to access the GitHub API without granting the same permission to arbitrary commands launched by the agent.
+Here git may reach github.com and curl may not:
 
-### Credentials the agent cannot steal
+```console
+$ cat ~/.config/gr8/policies/git-only.yaml
+apiVersion: gr8.gr8s.io/v1alpha1
+kind: Policy
+metadata: {name: git-only}
+spec:
+  hosts: [github.com]
+  egress:
+    binaries:
+    - hosts: [github.com]
+      paths: [/usr/bin/git, /usr/libexec/git-core/*]
+$ gr8 --policy git-only sh -c 'git ls-remote https://github.com/atgreen/gr8 HEAD; curl -sS https://github.com/atgreen/gr8'
+edc5328625f3f3cbe09dea34a702d33f3682df63	HEAD
+curl: (35) Recv failure: Connection reset by peer
+gr8: the policy refused github.com to /usr/bin/curl: only /usr/bin/git, /usr/libexec/git-core/* may reach it
+```
+
+The same rule lets `gh` reach the GitHub API while the agent's other commands can't.
+
+### Keep real credentials out of the sandbox
 
 Keep managed secrets outside the sandbox.
 

@@ -87,6 +87,16 @@ jobs:
           name: release
           path: release
 
+      # One release page installs everything: the gr8s packages gr8 depends on
+      # ride along, from the gr8s release releng/gr8s-release names.
+      - name: Add the gr8s packages gr8 depends on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$(cat releng/gr8s-release)" -R atgreen/gr8s -D release \
+            -p 'gr8s-*.rpm' -p 'gr8s_*.deb'
+          ls release/gr8s-*.rpm release/gr8s_*.deb
+
       - name: Verify assets and add license files
         run: |
           cp -f LICENSE NOTICE release/
