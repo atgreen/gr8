@@ -7,6 +7,13 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Changed
+
+- What gr8 tells an agent about its run puts the run's namespace right after the
+  network limits, and says to run any container it needs there with kubectl; an
+  agent whose run has no namespace is told so, and to tell the user when a task
+  needs a container.
+
 ### Security
 
 - gr8 asks about, counts and shows a host a run reached or was refused only when it

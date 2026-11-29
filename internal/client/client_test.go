@@ -339,7 +339,7 @@ func TestParsePublish(t *testing.T) {
 
 func TestAgentsAreToldTheyreSandboxed(t *testing.T) {
 	got := WithAgentContext([]string{"/home/u/.local/bin/claude", "-p", "hi"}, "")
-	if len(got) != 5 || got[1] != "--append-system-prompt" || got[2] != sandboxContext || got[3] != "-p" {
+	if len(got) != 5 || got[1] != "--append-system-prompt" || got[2] != agentContext("") || got[3] != "-p" {
 		t.Errorf("claude: %q", got[:2])
 	}
 	for _, own := range [][]string{{"claude", "--append-system-prompt", "mine"}, {"claude", "--append-system-prompt=mine"}} {
@@ -395,7 +395,23 @@ func TestARunHasANamespaceOfItsOwn(t *testing.T) {
 	if !strings.Contains(told, "run-"+pod.Name) || !strings.Contains(told, "kubectl") {
 		t.Error("the agent isn't told about its namespace")
 	}
-	if strings.Contains(strings.Join(WithAgentContext([]string{"claude"}, ""), " "), "kubectl") {
+	// Containers run in the namespace, not in the sandbox, and it's said early.
+	for _, want := range []string{"Whenever you need a container", "run it there with kubectl"} {
+		if !strings.Contains(told, want) {
+			t.Errorf("the agent isn't told %q", want)
+		}
+	}
+	if strings.Index(told, "Containers and Kubernetes") > strings.Index(told, "- Files:") {
+		t.Error("the namespace comes after the file limits; it should come right after the network's")
+	}
+	untold := strings.Join(WithAgentContext([]string{"claude"}, ""), " ")
+	if strings.Contains(untold, "kubectl") {
 		t.Error("the agent is told of a namespace it hasn't got")
+	}
+	if !strings.Contains(untold, "no Kubernetes namespace to run a container in") {
+		t.Error("an agent without a namespace isn't told it can't run containers")
+	}
+	if strings.Contains(told+untold, "%!") {
+		t.Error("the context has a formatting error")
 	}
 }
