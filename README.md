@@ -104,8 +104,10 @@ curl -fsSL https://raw.githubusercontent.com/atgreen/gr8/main/install.sh | sh
 
 The script installs the newest [release](https://github.com/atgreen/gr8/releases)'s
 gr8 and gr8s packages for your machine, after checking them against the release's
-`SHA256SUMS`, with dnf, yum, zypper or apt. Set `GR8_VERSION=v0.1.1` to pick a
-release. It stops on a kernel without Landlock or older than 6.6, and on a machine
+`SHA256SUMS`, with dnf, yum, zypper or apt, and then starts gr8s and saves your gr8
+credential (`gr8 --setup`), so your first `gr8` run needs no password. Set
+`GR8_VERSION=v0.1.1` to pick a release, or `GR8_NO_START=1` to install the packages
+alone. It stops on a kernel without Landlock or older than 6.6, and on a machine
 already running another Kubernetes, such as k3s.
 
 Or download the packages for your architecture from the release yourself. Each

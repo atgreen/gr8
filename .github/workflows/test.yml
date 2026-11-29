@@ -76,6 +76,7 @@ jobs:
           # address, and the script's own lookup is unauthenticated.
           GR8_VERSION=$(gh release list -R atgreen/gr8 --limit 1 --json tagName --jq '.[0].tagName')
           export GR8_VERSION
-          sh install.sh
+          # The packages alone: a cluster on the runner is beyond this check.
+          GR8_NO_START=1 sh install.sh
           dpkg -s gr8 gr8s >/dev/null
           gr8s version
