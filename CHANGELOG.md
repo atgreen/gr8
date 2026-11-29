@@ -7,6 +7,8 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+## [v0.1.0] — 2026-11-29
+
 ### Added
 
 - A policy's `run.before` and `run.after` scripts run on the host, as you, just
