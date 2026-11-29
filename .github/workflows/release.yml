@@ -1,0 +1,121 @@
+name: Build and Release
+
+on:
+  push:
+    tags: ['v*']
+  # Build the selected ref and retain artifacts, without publishing a release.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Binaries and packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out gr8 and version tags
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Install nfpm 2.48.0
+        run: |
+          curl -fsSL --retry 3 -o /tmp/nfpm.tar.gz \
+            https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_x86_64.tar.gz
+          echo "6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750  /tmp/nfpm.tar.gz" | sha256sum -c -
+          sudo tar -C /usr/local/bin -xzf /tmp/nfpm.tar.gz nfpm
+
+      - name: Test
+        run: make test
+
+      - name: Build binaries and packages
+        env:
+          VERSION: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0' }}
+        run: |
+          make packages VERSION="$VERSION"
+          test "$(build/release/gr8-linux-amd64 --version)" = "$VERSION"
+          ls -l build/release
+
+      - name: Inspect the amd64 DEB
+        run: |
+          dpkg-deb --field build/release/gr8_*_amd64.deb Depends | grep -q '^gr8s (>= '
+          dpkg-deb --contents build/release/gr8_*_amd64.deb | grep -q ' ./usr/bin/gr8$'
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release
+          path: build/release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    name: Publish tagged release
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out license files and the changelog
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Download binaries and packages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release
+          path: release
+
+      - name: Verify assets and add license files
+        run: |
+          cp -f LICENSE NOTICE release/
+          cd release
+          sha256sum -c gr8-linux-amd64.sha256 gr8-linux-arm64.sha256
+          sha256sum -- * > ../SHA256SUMS
+          mv -f ../SHA256SUMS .
+
+      # The tag's CHANGELOG.md section becomes the release notes; a tag
+      # without one is a release-checklist miss, so the publish fails loudly.
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          awk -v tag="$RELEASE_TAG" '
+            $0 ~ "^## \\[" tag "\\]" {found=1; next}
+            found && (/^## \[/ || /^\[/) {exit}
+            found {print}
+          ' CHANGELOG.md \
+            | sed -E "s#\]\((docs|releng|cmd|internal)/#](https://github.com/${GITHUB_REPOSITORY}/blob/${RELEASE_TAG}/\1/#g" \
+            > release-notes.md
+          test -s release-notes.md
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          # gr8 is in trial alongside gr8s: publish as a pre-release.
+          gh release create "$RELEASE_TAG" --prerelease --verify-tag \
+            --notes-file release-notes.md release/*

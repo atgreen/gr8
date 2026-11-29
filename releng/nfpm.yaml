@@ -1,0 +1,38 @@
+# nfpm configuration for the gr8 RPM and DEB packages.
+# releng/build-packages.sh supplies the PKG_* variables; the packages
+# repackage the release binaries rather than rebuilding from source.
+name: gr8
+arch: ${PKG_ARCH}
+platform: linux
+version: ${PKG_VERSION}
+release: ${PKG_RELEASE}
+section: utils
+priority: optional
+maintainer: Anthony Green <green@moxielogic.com>
+description: |
+  Run coding agents, and anything else, in a sandbox on your own machine.
+  gr8 COMMAND runs a command with your terminal, files and desktop, but it
+  writes only the directory you started it in, reaches only the hosts you
+  allow, and never holds your real credentials. Each run is a sandboxed Pod
+  on this machine's gr8s node, which gr8 starts on its first run.
+vendor: Anthony Green
+homepage: https://github.com/atgreen/gr8
+license: Apache-2.0
+# The first gr8s release that no longer ships /usr/bin/gr8 itself, and that
+# serves every API gr8 calls. Raise it when gr8 needs a newer server.
+overrides:
+  rpm:
+    depends:
+      - gr8s >= 1.37.2+gr8s.10
+  deb:
+    depends:
+      - gr8s (>= 1.37.2+gr8s.10)
+contents:
+  - src: build/package-stage/gr8
+    dst: /usr/bin/gr8
+    file_info:
+      mode: 0755
+  - src: LICENSE
+    dst: /usr/share/doc/gr8/LICENSE
+  - src: NOTICE
+    dst: /usr/share/doc/gr8/NOTICE
