@@ -11,7 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/atgreen/gr8s/gr8/internal/sandbox"
+	"github.com/atgreen/gr8/internal/sandbox"
 )
 
 // HostRoot is where the Pod mounts the host's /; the launcher chroots into it.

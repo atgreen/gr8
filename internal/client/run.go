@@ -27,7 +27,7 @@ import (
 	"k8s.io/client-go/tools/remotecommand"
 	utilexec "k8s.io/client-go/util/exec"
 
-	"github.com/atgreen/gr8s/gr8/internal/sandbox"
+	"github.com/atgreen/gr8/internal/sandbox"
 )
 
 // Options are the client's command-line settings.

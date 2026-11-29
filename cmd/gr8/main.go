@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/atgreen/gr8s/gr8/internal/client"
-	"github.com/atgreen/gr8s/gr8/internal/sandbox"
+	"github.com/atgreen/gr8/internal/client"
+	"github.com/atgreen/gr8/internal/sandbox"
 )
 
 type stringList []string

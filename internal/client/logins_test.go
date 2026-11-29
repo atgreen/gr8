@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/atgreen/gr8s/gr8/internal/sandbox"
+	"github.com/atgreen/gr8/internal/sandbox"
 )
 
 func writeHomeFile(t *testing.T, home, path, contents string) {

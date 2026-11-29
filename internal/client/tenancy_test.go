@@ -17,7 +17,7 @@ import (
 // gr8PodFixture is gr8's Pod as the gr8s suite checks it against the server's rules
 // for a gr8 user's namespace (podster-tcr8), so a change here the server would refuse
 // fails there. GR8_UPDATE_FIXTURES=1 rewrites it.
-var gr8PodFixture = filepath.Join("..", "..", "..", "tests", "fixtures", "gr8-pod.json")
+var gr8PodFixture = filepath.Join("..", "..", "testdata", "gr8-pod.json")
 
 func fixturePod() *corev1.Pod {
 	return NewPod(PodRequest{
@@ -58,7 +58,7 @@ func TestGr8sPodGainsNoPrivilege(t *testing.T) {
 		t.Fatalf("%v (GR8_UPDATE_FIXTURES=1 go test ./... writes it)", err)
 	}
 	if !bytes.Equal(fixture, raw) {
-		t.Errorf("%s is not gr8's Pod any more; rerun with GR8_UPDATE_FIXTURES=1 and check the gr8s suite", gr8PodFixture)
+		t.Errorf("%s is not gr8's Pod any more; rerun with GR8_UPDATE_FIXTURES=1 and copy it to gr8s's tests/fixtures", gr8PodFixture)
 	}
 }
 

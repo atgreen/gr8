@@ -26,7 +26,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/atgreen/gr8s/gr8/internal/sandbox"
+	"github.com/atgreen/gr8/internal/sandbox"
 )
 
 // A command at a terminal runs in a session its Pod keeps (podster-dgi9), which gr8

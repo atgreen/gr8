@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/atgreen/gr8s/gr8/internal/sandbox"
+	"github.com/atgreen/gr8/internal/sandbox"
 )
 
 // protectedPresent are which of the paths the sandbox keeps read-only are in dir.

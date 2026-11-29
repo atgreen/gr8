@@ -47,7 +47,7 @@ var gr8Calls = func() []APICall {
 	return calls
 }()
 
-var gr8CallsFixture = filepath.Join("..", "..", "..", "tests", "fixtures", "gr8-api-calls.json")
+var gr8CallsFixture = filepath.Join("..", "..", "testdata", "gr8-api-calls.json")
 
 func TestTheAPICallsFixtureIsGr8s(t *testing.T) {
 	raw, err := json.MarshalIndent(gr8Calls, "", "  ")
@@ -65,7 +65,7 @@ func TestTheAPICallsFixtureIsGr8s(t *testing.T) {
 		t.Fatalf("%v (GR8_UPDATE_FIXTURES=1 go test ./... writes it)", err)
 	}
 	if !bytes.Equal(fixture, raw) {
-		t.Errorf("%s is not gr8's calls any more; rerun with GR8_UPDATE_FIXTURES=1 and check the gr8s suite", gr8CallsFixture)
+		t.Errorf("%s is not gr8's calls any more; rerun with GR8_UPDATE_FIXTURES=1 and copy it to gr8s's tests/fixtures", gr8CallsFixture)
 	}
 }
 
