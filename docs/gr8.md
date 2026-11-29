@@ -209,8 +209,13 @@ the host:
   `.git/modules`; `.git` and `.claude` can't be moved aside either, and a `.git`
   that is a file, as in a worktree or submodule, is read-only too. So git
   commits, branches and checkouts work, but `git remote add` and `git push -u`,
-  which write `.git/config`, fail. Only a file that exists can be kept read-only:
-  one the command makes is named when the run ends, to check before you trust it.
+  which write `.git/config`, fail. The same holds for an agent's own configuration
+  in your home, inside the state it may write: `claude` gets `~/.claude` to keep its
+  state, but not `~/.claude/settings.json`, `settings.local.json` or `plugins`, whose
+  hooks run when you next start it outside gr8. (`~/.claude.json` can name MCP
+  servers as well, but Claude Code rewrites it every run, so it stays writable.)
+  Only a file that exists can be kept read-only: one the command makes is named when
+  the run ends, to check before you trust it.
 - **Hidden files.** A file the command can read can end up in what it sends to an
   allowed host, the model's API included: a project's `.env` is the usual one.
   `--hide .env`, or `hide: [".env*", "*.pem", secrets/]` in its policy file, shows

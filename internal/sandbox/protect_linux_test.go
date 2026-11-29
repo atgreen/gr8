@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestProtectedPathsPinTheirDirectoriesAndCoverASharedGitDir(t *testing.T) {
@@ -98,5 +100,39 @@ func TestASharedHomeKeepsWhatRunsLaterReadOnly(t *testing.T) {
 		if protection.path == "/home/u/.ssh" {
 			t.Error("a private home protects the real one's files")
 		}
+	}
+}
+
+func TestAReadOnlyFileInAWritableHomeGrantIsBoundAfterIt(t *testing.T) {
+	// A command's ~/.claude is writable, its settings.json read-only on top: the
+	// longer path must be bound after the shorter one to cover it (podster-70q1).
+	root := t.TempDir()
+	for _, directory := range []string{"work", "home/u/.claude"} {
+		if err := os.MkdirAll(filepath.Join(root, directory), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "home/u/.claude/settings.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binds, err := holdBinds(root, Config{Cwd: "/work", Home: "/home/u",
+		ReadWrite: []string{"/home/u/.claude"}, ReadOnly: []string{"/home/u/.claude/settings.json"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := map[string]int{}
+	for i, bind := range binds {
+		order[bind.path] = i
+		if bind.path == "/home/u/.claude/settings.json" && !bind.readOnly {
+			t.Error("settings.json is bound writable")
+		}
+		if bind.path == "/home/u/.claude" && bind.readOnly {
+			t.Error("~/.claude is bound read-only")
+		}
+		unix.Close(bind.fd)
+	}
+	settings, ok := order["/home/u/.claude/settings.json"]
+	if !ok || settings < order["/home/u/.claude"] {
+		t.Errorf("settings.json isn't bound after ~/.claude: %v", order)
 	}
 }

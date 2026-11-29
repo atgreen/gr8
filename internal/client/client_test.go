@@ -415,3 +415,29 @@ func TestARunHasANamespaceOfItsOwn(t *testing.T) {
 		t.Error("the context has a formatting error")
 	}
 }
+
+func TestAnAgentsOwnHostConfigStaysReadOnlyInItsWritableState(t *testing.T) {
+	// ~/.claude is the command's writable state, but its settings' hooks and its
+	// plugins run on the host the next time claude starts there (podster-70q1).
+	home := "/home/u"
+	got := homeProtected("/home/u/.local/bin/claude", home, []string{"/home/u/.claude/", "/home/u/.claude.json"})
+	want := []string{"/home/u/.claude/settings.json", "/home/u/.claude/settings.local.json", "/home/u/.claude/plugins"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("homeProtected = %q, want %q", got, want)
+	}
+	// Only what the run may write needs it; another command has none.
+	if got := homeProtected("claude", home, []string{"/home/u/project"}); got != nil {
+		t.Errorf("without ~/.claude granted: %q", got)
+	}
+	if got := homeProtected("curl", home, []string{"/home/u/.claude/"}); got != nil {
+		t.Errorf("curl: %q", got)
+	}
+	dir := t.TempDir()
+	present := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(present, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := existing([]string{present, filepath.Join(dir, "plugins")}); !reflect.DeepEqual(got, map[string]bool{present: true}) {
+		t.Errorf("existing = %v", got)
+	}
+}
