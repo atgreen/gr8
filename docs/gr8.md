@@ -705,6 +705,24 @@ Pod itself sets.
   where the server speaks first, such as SSH, are relayed as they are: git over
   SSH works once the host is allowed and `~/.ssh` is granted with `--ro`.
 
+## Kubernetes tools on your runs
+
+Each run is an ordinary Pod in your namespace, so the usual tools see it, with
+gr8's kubeconfig (`~/.config/gr8/kubeconfig`):
+
+```console
+$ kubectl get pods                  # your runs, gr8-COMMAND-SUFFIX
+$ kubectl top pods                  # their CPU and memory
+$ gr8s dashboard --kubeconfig ~/.config/gr8/kubeconfig
+```
+
+The same objects work on a gr8s cluster you already run: with that cluster's
+kubeconfig (`--kubeconfig`, or `$GR8_KUBECONFIG`), gr8 runs the command on the
+cluster's node for this machine, or the one `--node` names, under the policies
+and profiles you wrote for your own. gr8s passes all 462 cases of the upstream
+Kubernetes v1.37 `certified-conformance` selection
+([results](https://github.com/atgreen/gr8s/blob/main/docs/CONFORMANCE.md)).
+
 ## Troubleshooting
 
 | Symptom | Cause |
