@@ -64,7 +64,7 @@ func run() int {
 	flags.BoolVar(&setup, "setup", false, "get your gr8 credential from this machine's gr8s node, starting it with sudo if it isn't running, then run COMMAND if given")
 	flags.StringVar(&options.Node, "node", "", "node to run on (default: the node with this host's address)")
 	flags.StringVar(&options.Namespace, "namespace", "", "namespace for the Pod (default: the kubeconfig's when it is gr8 or gr8-*, else gr8)")
-	flags.StringVar(&options.Image, "image", "registry.k8s.io/pause:3.10", "container image (its files are not used)")
+	flags.StringVar(&options.Image, "image", client.DefaultImage, "container image (its files are not used)")
 	flags.BoolVar(&options.Keep, "keep", false, "keep the Pod after the command exits")
 	flags.BoolVar(&options.NoDisplay, "no-display", false, "withhold the Wayland display")
 	flags.BoolVar(&options.NoAudio, "no-audio", false, "withhold audio (and the microphone)")
