@@ -5,7 +5,7 @@
 
 **Run AI agents on your machine. Keep control of what they can do.**
 
-gr8 is a native Linux sandbox for coding agents and arbitrary commands, with eBPF-enforced networking, filesystem isolation, credential protection and reversible project changes.
+gr8 is a native Linux sandbox for coding agents and arbitrary commands, with eBPF-enforced networking, filesystem isolation and credential protection.
 
 ```sh
 gr8 claude
@@ -30,7 +30,6 @@ gr8 puts an independently enforced security boundary around the agent and its su
 | Unauthorized use of approved services | Program-specific network permissions |
 | Access to SSH keys and personal files | Private home directory and Landlock |
 | Persistent malicious Git hooks or IDE configuration | Protection of existing execution-sensitive files |
-| Destructive project changes | Snapshots, undo and redo |
 | Runaway builds and resource consumption | CPU and memory limits |
 | Hidden network activity | DNS, connection and HTTP request auditing |
 
@@ -193,17 +192,6 @@ Hide project secrets when the agent doesn't need them:
 gr8 --hide '.env*' claude
 ```
 
-### Undo what went wrong
-
-Each run lists the files it changed. Reverse them when necessary:
-
-```sh
-gr8 --undo
-gr8 --redo
-```
-
-Snapshots are stored outside the sandbox. Undo works without requiring the sandbox infrastructure to be running.
-
 ### See what your agents are doing
 
 ```sh
@@ -303,7 +291,6 @@ gr8 combines several complementary Linux security mechanisms:
 - **eBPF**: programmable network enforcement and observability.
 - **Synthetic DNS and an egress proxy**: hostname authorization, request inspection and credential injection.
 - **Cgroups**: resource limits.
-- **Project snapshots**: recovery from unwanted changes.
 
 These are coordinated by [gr8s](https://github.com/atgreen/gr8s), a
 Kubernetes-compatible runtime in one binary, which gr8 installs and starts for

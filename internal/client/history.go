@@ -32,7 +32,6 @@ type RunRecord struct {
 	Pod     string         `json:"pod"`
 	Reached map[string]int `json:"reached,omitempty"` // host: connections
 	Refused map[string]int `json:"refused,omitempty"` // host: refusals
-	Changed []string       `json:"changed,omitempty"` // files, relative to Dir
 	Prev    string         `json:"prev"`
 }
 
@@ -129,13 +128,6 @@ func PrintHistory(out io.Writer, records []RunRecord, count int) {
 		}
 		if len(record.Refused) > 0 {
 			fmt.Fprintf(out, "    refused %s\n", countedHosts(record.Refused))
-		}
-		if len(record.Changed) > 0 {
-			shown := record.Changed
-			if len(shown) > 8 {
-				shown = append(append([]string{}, shown[:8]...), fmt.Sprintf("and %d more", len(record.Changed)-8))
-			}
-			fmt.Fprintf(out, "    changed %s\n", strings.Join(shown, ", "))
 		}
 	}
 }

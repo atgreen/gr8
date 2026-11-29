@@ -24,6 +24,12 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   another cluster for the command: `gr8 --env KUBECONFIG --ro ~/.kube/work bash`
   gives a shell whose kubectl works on that cluster, while gr8 runs it on this one.
 
+### Removed
+
+- `gr8 --undo` and `--redo`, and the snapshot of the working directory gr8 took
+  before each run for them, in `~/.local/state/gr8/undo`, which can be deleted.
+  `gr8 --history` no longer lists the files a run changed.
+
 ### Fixed
 
 - **Security:** a policy's `egress.binaries`, which lets only named programs reach a

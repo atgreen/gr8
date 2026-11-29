@@ -17,8 +17,7 @@ func TestHistoryChainsRunsAndCatchesAChangedOrMissingOne(t *testing.T) {
 	for i, command := range []string{"claude", "curl", "npm"} {
 		record := RunRecord{Start: start.Add(time.Duration(i) * time.Hour), End: start.Add(time.Duration(i)*time.Hour + time.Minute),
 			Dir: "/home/u/project", Command: []string{command}, Pod: "gr8-" + command,
-			Reached: map[string]int{"api.anthropic.com": i + 1}, Refused: map[string]int{"pypi.org": 1},
-			Changed: []string{"README"}}
+			Reached: map[string]int{"api.anthropic.com": i + 1}, Refused: map[string]int{"pypi.org": 1}}
 		if err := appendHistory(home, record); err != nil {
 			t.Fatal(err)
 		}
@@ -30,7 +29,7 @@ func TestHistoryChainsRunsAndCatchesAChangedOrMissingOne(t *testing.T) {
 	var out bytes.Buffer
 	PrintHistory(&out, records, 2)
 	if text := out.String(); strings.Contains(text, "claude") || !strings.Contains(text, "reached api.anthropic.com (3)") ||
-		!strings.Contains(text, "refused pypi.org (1)") || !strings.Contains(text, "changed README") {
+		!strings.Contains(text, "refused pypi.org (1)") {
 		t.Errorf("printed:\n%s", text)
 	}
 	path := historyPath(home)
