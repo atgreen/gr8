@@ -35,11 +35,11 @@ func TestImageFetchStateReadsTheNodesProgress(t *testing.T) {
 		return &corev1.Pod{Status: corev1.PodStatus{Phase: corev1.PodPending, ContainerStatuses: []corev1.ContainerStatus{{
 			State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: message}}}}}}
 	}
-	if done, failed, status := imageFetchState(waiting("ContainerCreating", `Pulling image "registry.k8s.io/pause:3.10"`)); done || failed || !strings.Contains(status, "Pulling image") {
+	if done, failed, status := imageFetchState(waiting("ContainerCreating", `Pulling image "registry.k8s.io/pause:3.10"`)); done || failed || status != "" {
 		t.Errorf("pulling: %v %v %q", done, failed, status)
 	}
 	// A failed pull is retried by the node: keep waiting, saying so.
-	if done, failed, status := imageFetchState(waiting("ErrImagePull", "503 Service Unavailable")); done || failed || status != "retrying: 503 Service Unavailable" {
+	if done, failed, status := imageFetchState(waiting("ErrImagePull", "503 Service Unavailable")); done || failed || status != "a pull failed; the node is retrying" {
 		t.Errorf("failed pull: %v %v %q", done, failed, status)
 	}
 	if done, failed, status := imageFetchState(waiting("InvalidImageName", "bad")); done || !failed || status != "bad" {
@@ -72,5 +72,13 @@ func TestAProgressLineWithoutATerminalIsPrintedOnce(t *testing.T) {
 	progress.finish("done")
 	if got := out.String(); !strings.Contains(got, "\r\x1b[Kgr8: ⠋ fetching x 2s (Pulling image)") || !strings.HasSuffix(got, "\r\x1b[Kgr8: done\n") {
 		t.Errorf("terminal out %q", got)
+	}
+	// A status longer than the terminal is cut to one row, so a redraw replaces it whole.
+	out.Reset()
+	progress = newSpinner(&out, true, "fetching x")
+	progress.width = func() int { return 20 }
+	progress.update(strings.Repeat("long ", 20), time.Second)
+	if line := strings.TrimPrefix(out.String(), "\r\x1b[K"); len([]rune(line)) != 19 {
+		t.Errorf("line of %d runes for 20 columns: %q", len([]rune(line)), line)
 	}
 }

@@ -134,9 +134,9 @@ func imageFetchState(pod *corev1.Pod) (done, failed bool, status string) {
 			case "ErrImagePull", "ImagePullBackOff":
 				// The node retries a pull that failed, as one does when its image
 				// mirror isn't serving yet just after gr8s starts.
-				return false, false, "retrying: " + firstNonEmpty(waiting.Message, waiting.Reason)
+				return false, false, "a pull failed; the node is retrying"
 			}
-			return false, false, firstNonEmpty(waiting.Message, waiting.Reason)
+			return false, false, ""
 		}
 	}
 	if pod.Status.Phase == corev1.PodFailed {
@@ -160,6 +160,7 @@ func firstNonEmpty(values ...string) string {
 type spinner struct {
 	out      io.Writer
 	terminal bool
+	width    func() int // the terminal's columns, 0 when unknown
 	what     string
 	frame    int
 	drawn    bool
@@ -168,7 +169,13 @@ type spinner struct {
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 func newSpinner(out io.Writer, terminal bool, what string) *spinner {
-	progress := &spinner{out: out, terminal: terminal, what: what}
+	progress := &spinner{out: out, terminal: terminal, what: what, width: func() int { return 0 }}
+	if file, ok := out.(*os.File); ok && terminal {
+		progress.width = func() int {
+			columns, _, _ := term.GetSize(int(file.Fd()))
+			return columns
+		}
+	}
 	if !terminal {
 		fmt.Fprintf(out, "gr8: %s\n", what)
 	}
@@ -185,6 +192,12 @@ func (progress *spinner) update(status string, elapsed time.Duration) {
 		line += " (" + status + ")"
 	}
 	progress.frame++
+	// One row, always: a line that wrapped would leave its rest behind at each redraw.
+	if columns := progress.width(); columns > 1 {
+		if runes := []rune(line); len(runes) > columns-1 {
+			line = string(runes[:columns-1])
+		}
+	}
 	fmt.Fprintf(progress.out, "\r\x1b[K%s", line)
 	progress.drawn = true
 }
