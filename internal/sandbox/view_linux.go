@@ -542,6 +542,9 @@ const (
 	trustEgress    = trustDirectory + "/egress-ca.pem"
 )
 
+// EgressCA is the egress CA's certificate as the sandbox sees it.
+const EgressCA = trustEgress
+
 // systemCABundles are where distributions keep the PEM bundle TLS clients read by default.
 var systemCABundles = []string{
 	"/etc/pki/tls/certs/ca-bundle.crt",

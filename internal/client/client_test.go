@@ -338,16 +338,16 @@ func TestParsePublish(t *testing.T) {
 }
 
 func TestAgentsAreToldTheyreSandboxed(t *testing.T) {
-	got := WithAgentContext([]string{"/home/u/.local/bin/claude", "-p", "hi"})
+	got := WithAgentContext([]string{"/home/u/.local/bin/claude", "-p", "hi"}, "")
 	if len(got) != 5 || got[1] != "--append-system-prompt" || got[2] != sandboxContext || got[3] != "-p" {
 		t.Errorf("claude: %q", got[:2])
 	}
 	for _, own := range [][]string{{"claude", "--append-system-prompt", "mine"}, {"claude", "--append-system-prompt=mine"}} {
-		if got := WithAgentContext(own); !reflect.DeepEqual(got, own) {
+		if got := WithAgentContext(own, ""); !reflect.DeepEqual(got, own) {
 			t.Errorf("a user's own flag was overridden: %q", got)
 		}
 	}
-	if got := WithAgentContext([]string{"curl", "-s"}); !reflect.DeepEqual(got, []string{"curl", "-s"}) {
+	if got := WithAgentContext([]string{"curl", "-s"}, ""); !reflect.DeepEqual(got, []string{"curl", "-s"}) {
 		t.Errorf("curl: %q", got)
 	}
 	for _, rule := range []string{"gr8 --allow HOST", "gr8 --undo", "--publish PORT", ".git/config", "stand-ins"} {
@@ -367,5 +367,35 @@ func TestARunWithItsOwnProfileSaysSo(t *testing.T) {
 	profile := RunSandboxProfile("gr8", pod.Name, "sh", map[string]any{})
 	if got := pod.Labels[LabelRunProfile]; got != profile["metadata"].(map[string]any)["name"] {
 		t.Errorf("the Pod expects profile %q, but the run's is %v", got, profile["metadata"])
+	}
+}
+
+func TestARunHasANamespaceOfItsOwn(t *testing.T) {
+	pod := NewPod(PodRequest{Namespace: "gr8-alice", Command: "claude", Cluster: true}, "abcde")
+	if pod.Labels[LabelCluster] != "true" {
+		t.Errorf("the run's Pod doesn't ask gr8s for a namespace: %v", pod.Labels)
+	}
+	if plain := NewPod(PodRequest{Namespace: "gr8-alice", Command: "claude"}, "abcde"); plain.Labels[LabelCluster] != "" {
+		t.Error("--no-cluster still asks for a namespace")
+	}
+	if got := RunNamespace(pod.Name); got != "run-"+pod.Name {
+		t.Errorf("RunNamespace = %q", got)
+	}
+	if got := RunNamespace(strings.Repeat("x", 70)); len(got) > 63 {
+		t.Errorf("RunNamespace is %d long", len(got))
+	}
+	kubeconfig := RunKubeconfig(pod.Name)
+	for _, want := range []string{"server: https://" + RunAPIHost, "certificate-authority: /run/gr8/egress-ca.pem",
+		"token: " + runTokenStandIn, "namespace: run-" + pod.Name} {
+		if !strings.Contains(kubeconfig, want) {
+			t.Errorf("the run's kubeconfig lacks %q:\n%s", want, kubeconfig)
+		}
+	}
+	told := strings.Join(WithAgentContext([]string{"claude"}, "run-"+pod.Name), " ")
+	if !strings.Contains(told, "run-"+pod.Name) || !strings.Contains(told, "kubectl") {
+		t.Error("the agent isn't told about its namespace")
+	}
+	if strings.Contains(strings.Join(WithAgentContext([]string{"claude"}, ""), " "), "kubectl") {
+		t.Error("the agent is told of a namespace it hasn't got")
 	}
 }

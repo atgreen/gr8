@@ -47,6 +47,7 @@ type Options struct {
 	NoDisplay  bool        // withhold the Wayland display
 	NoAudio    bool        // withhold the audio sockets
 	NoGPU      bool        // withhold the GPU render nodes
+	NoCluster  bool        // don't give the run a namespace of its own on gr8s
 	Policy     string      // --policy: a policy file, or a name in ~/.config/gr8/policies
 	CPU        string      // the command's CPU, request and limit; default SandboxResources
 	Memory     string      // the command's memory, request and limit
@@ -159,6 +160,9 @@ func Run(options Options) (int, error) {
 		options.Allow = append(options.Allow, logins[name].Hosts()...)
 	}
 	options.Allow = append(options.Allow, SignInHosts(logins, options.Command[0], carried)...)
+	if !options.NoCluster {
+		options.Allow = append(options.Allow, RunAPIHost)
+	}
 
 	nodeObject, err := clientset.CoreV1().Nodes().Get(ctx, node, metav1.GetOptions{})
 	if err != nil {
@@ -182,6 +186,7 @@ func Run(options Options) (int, error) {
 		Ask:        interactive,
 		Resources:  resources,
 		RunProfile: policy != nil && policy.Spec.egressJSON() != nil,
+		Cluster:    !options.NoCluster,
 	}, randomSuffix())
 	// The policy goes first, so the command never starts without it.
 	if len(options.Allow) > 0 {
@@ -306,6 +311,21 @@ func Run(options Options) (int, error) {
 		options.PlaceholderFiles = append(options.PlaceholderFiles, logins[name].PlaceholderArg(home))
 		go syncLogin(ctx, clientset, options.Namespace, name, logins[name], home)
 	}
+	// The run's own namespace: the sandbox's kubeconfig names it, unless the user passed
+	// a KUBECONFIG of their own for another cluster, or gr8s made none.
+	if !options.NoCluster && !runNamespaceReady(ctx, clientset, options.Namespace, pod.Name) {
+		options.logf("gr8s gave this run no namespace of its own")
+		options.NoCluster = true
+	}
+	if !options.NoCluster && !slices.Contains(options.Env, "KUBECONFIG") {
+		path, err := writeRunKubeconfig(home, pod.Name)
+		if err != nil {
+			return 0, fmt.Errorf("the run's kubeconfig: %w", err)
+		}
+		cleanup(func() { _ = os.Remove(path) })
+		options.ReadOnly = append(options.ReadOnly, path)
+		options.Placeholders = append(options.Placeholders, "KUBECONFIG="+path)
+	}
 	protectedBefore := protectedPresent(cwd)
 	// A snapshot before the command starts, so --undo can put back what it changes.
 	var undo *Undo
@@ -321,7 +341,11 @@ func Run(options Options) (int, error) {
 	}
 	argv := append([]string{HostRoot + launcher, sandbox.Internal, "launch", "--cwd", cwd, "--home", home},
 		launchFlags(options)...)
-	argv = append(append(argv, "--"), WithAgentContext(options.Command)...)
+	clusterNamespace := ""
+	if !options.NoCluster {
+		clusterNamespace = RunNamespace(pod.Name)
+	}
+	argv = append(append(argv, "--"), WithAgentContext(options.Command, clusterNamespace)...)
 	var status int
 	if interactive {
 		// At a terminal the command runs in a session the Pod keeps, which outlives

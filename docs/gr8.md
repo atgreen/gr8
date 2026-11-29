@@ -125,6 +125,7 @@ gr8 [flags] COMMAND [ARG...]
 | `--env NAME` | Pass environment variable NAME through. Repeatable. |
 | `--namespace NAME` | Namespace for the Pod (default: the kubeconfig's when it is `gr8` or `gr8-*`, else `gr8`). |
 | `--node NAME` | Node to run on (default: the one with this host's address). |
+| `--no-cluster` | Don't give the run a namespace of its own on gr8s. |
 | `--kubeconfig FILE` | Kubeconfig (default: `$GR8_KUBECONFIG`, then `~/.config/gr8/kubeconfig`, then `$KUBECONFIG`, then `~/.kube/config`). |
 | `--setup` | Get your gr8 credential from this machine's gr8s node, starting it with sudo if it isn't running (see Setting up), then run COMMAND if given. |
 | `--keep` | Keep the Pod, and any `--allow` policy, after the command exits. |
@@ -286,6 +287,38 @@ gr8: http://127.0.0.1:5173 reaches the sandbox's port 5173
 `127.0.0.1` is bound, so other machines can't reach the server. The connections go
 through the API server's `pods/portforward`, which a gr8 user's grant includes; a
 grant from before it did is renewed by `gr8 --setup`.
+## The run's own namespace
+
+Each run gets a namespace of its own on gr8s, `run-POD`, where the command's
+`kubectl` can run Pods for its own purposes: a database for its tests, a service
+to try. gr8s makes it when the run's Pod appears and deletes it, with everything
+in it, when the Pod goes. `--no-cluster` turns it off for a run.
+
+Inside the sandbox, `KUBECONFIG` names a kubeconfig gr8 writes for the run. It
+points at `https://kubernetes.gr8s.internal`, a name the node's egress proxy
+relays to the API server, and holds a stand-in token: the proxy writes the real
+one, the run's own ServiceAccount token, over it, so the sandbox never holds it.
+Pass `--env KUBECONFIG` to give the command your own instead.
+
+What the namespace allows:
+
+- **Only its own contents.** The run's `agent` account may manage Pods,
+  Services, ConfigMaps, Secrets, PersistentVolumeClaims, Deployments,
+  StatefulSets, ReplicaSets, DaemonSets, Jobs and CronJobs there, read their logs
+  and events, and exec, attach and port-forward. It can't see your own namespace
+  or anything cluster-wide. You are bound the same Role, so `kubectl -n run-POD`
+  shows what the agent made.
+- **Pods that run as you.** The namespace has your UID and groups and Pod
+  Security `restricted`. A Pod that sets nothing runs as you, non-root, with no
+  capabilities and no privilege escalation; one that asks for more is refused.
+- **The run's network, no more.** Its Pods may reach each other and the hosts
+  the run's policy allows, and nothing else: not the API server, not the node,
+  not the LAN. The sandbox may reach them as
+  `SERVICE.run-POD.svc.cluster.local`.
+- **The run's share.** A quota holds the namespace's Pods to the run's own CPU
+  and memory limits, and to 32 Pods; a Pod that names no resources gets
+  defaults of 100m CPU and 128Mi requested, 500m and 512Mi at most.
+
 ## Undoing a run
 
 Before each run, gr8 snapshots the directory you started it in, and when the

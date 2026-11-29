@@ -18,7 +18,7 @@ import (
 var homeCaches = []string{
 	".cache", ".npm", ".cargo/registry", ".cargo/git", "go/pkg", ".local/share/uv",
 	".bun/install/cache", ".pnpm-store", ".local/share/pnpm/store", ".gradle", ".m2/repository",
-	".rustup/downloads", ".rustup/tmp", ".node-gyp", ".yarn", ".pki",
+	".rustup/downloads", ".rustup/tmp", ".node-gyp", ".yarn", ".pki", ".kube/cache",
 }
 
 // lostGroup is a directory of the private home the command saved files in.

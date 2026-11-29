@@ -65,6 +65,8 @@ type PodRequest struct {
 	Ask       bool // the user is at the terminal, to be asked about a refused host
 	// RunProfile says the run has a SandboxProfile of its own, named as the Pod.
 	RunProfile bool
+	// Cluster asks gr8s for the run's own namespace (LabelCluster).
+	Cluster bool
 	// Resources are the command's CPU and memory requests and limits.
 	Resources corev1.ResourceRequirements
 }
@@ -96,6 +98,9 @@ func NewPod(request PodRequest, suffix string) *corev1.Pod {
 	}
 	if request.RunProfile {
 		labels[LabelRunProfile] = name
+	}
+	if request.Cluster {
+		labels[LabelCluster] = "true"
 	}
 	return &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
