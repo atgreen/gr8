@@ -12,6 +12,8 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 - gr8 has a repository and a release of its own. Its RPM and DEB install only
   `/usr/bin/gr8` and depend on the gr8s package, which no longer ships gr8.
 - `gr8 --version`.
+- Each release carries the gr8s packages gr8 depends on, so one release page
+  installs both: `sudo dnf install ./gr8*.rpm`.
 - `$GR8_KUBECONFIG` names gr8's own kubeconfig, so `$KUBECONFIG` can point at
   another cluster for the command: `gr8 --env KUBECONFIG --ro ~/.kube/work bash`
   gives a shell whose kubectl works on that cluster, while gr8 runs it on this one.

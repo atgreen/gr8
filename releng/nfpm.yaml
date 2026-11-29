@@ -19,7 +19,8 @@ vendor: Anthony Green
 homepage: https://github.com/atgreen/gr8
 license: Apache-2.0
 # The first gr8s release that no longer ships /usr/bin/gr8 itself, and that
-# serves every API gr8 calls. Raise it when gr8 needs a newer server.
+# serves every API gr8 calls. Raise it when gr8 needs a newer server, with
+# releng/gr8s-release, whose packages each gr8 release carries.
 overrides:
   rpm:
     depends:
