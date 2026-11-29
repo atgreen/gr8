@@ -7,6 +7,8 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+## [v0.1.1] — 2026-11-29
+
 ### Changed
 
 - A question gr8 asks while a command runs is hard to miss: its row is black on
@@ -86,3 +88,7 @@ Fixes from a security review of this release (podster-1gmg):
 - gr8 reads the kubeconfig its setup wrote, `~/.config/gr8/kubeconfig`, before
   `$KUBECONFIG`, not after: a `$KUBECONFIG` for some other cluster no longer sends
   gr8's runs there.
+
+[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.1...HEAD
+[v0.1.1]: https://github.com/atgreen/gr8/compare/v0.1.0...v0.1.1
+[v0.1.0]: https://github.com/atgreen/gr8/releases/tag/v0.1.0
