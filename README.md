@@ -223,9 +223,14 @@ gr8s dashboard --kubeconfig ~/.config/gr8/kubeconfig
 
 The gr8s dashboard draws each sandbox and every site it talks to as a live map.
 Select a connection to see the policy rule that allowed it, or why it was
-refused. Nothing to install: the dashboard is part of gr8s. It reads the node's flow
+refused.
+Nothing to install: the dashboard is part of gr8s. It reads the node's flow
 events, which a gr8 user's grant includes; a grant from before it did is renewed
 by `gr8 --setup`.
+
+<p align="center">
+  <img src="docs/dashboard.png" width="100%" alt="The gr8s dashboard's Network view for the gr8 namespace: a sandbox Pod with lines to example.com, api.github.com and registry.npmjs.org, and a dashed red line to pastebin.com marked 10 dropped. The selected connection's panel says the egress DNS gate refused the lookup of pastebin.com because no ClusterNetworkPolicy allows that name for this Pod, so nothing was sent to the site, and lists the latest refused lookups.">
+</p>
 
 ### Send it to your observability stack
 
