@@ -8,8 +8,10 @@
 #
 # It downloads the release's gr8 and gr8s packages for this machine (RPM or DEB),
 # checks them against the release's SHA256SUMS and installs them with the system's
-# package manager. gr8's first run starts gr8s. GR8_VERSION=v0.1.1 picks a release;
-# the default is the newest, pre-releases included.
+# package manager. Then it runs gr8 --setup as you, which starts gr8s and saves your
+# gr8 credential, so your first gr8 run needn't. GR8_VERSION=v0.1.1 picks a release;
+# the default is the newest, pre-releases included. GR8_NO_START=1 installs the
+# packages alone.
 set -eu
 
 repository=atgreen/gr8
@@ -127,6 +129,21 @@ fi
 # shellcheck disable=SC2086 # the package manager's words, and the package paths
 $as_root $install $files
 
-say "gr8 $version is installed. Start a sandboxed agent in your project:"
+say "gr8 $version is installed"
+
+# Start gr8s and get this user's gr8 credential now, as gr8's first run would: gr8
+# --setup starts gr8s-server with sudo and waits for this machine's node.
+if [ "${GR8_NO_START:-}" = 1 ]; then
+  say "GR8_NO_START is set: gr8s isn't started; gr8's first run starts it"
+elif [ ! -d /run/systemd/system ]; then
+  say "no systemd here, so gr8s isn't started"
+elif [ "$(id -u)" -eq 0 ]; then
+  # gr8's credential is a user's, never root's.
+  say "gr8s isn't started: as the user who will run gr8, run: gr8 --setup"
+else
+  say "starting gr8s on this machine"
+  gr8 --setup || fail "gr8s didn't start; see journalctl -u gr8s-server, and run gr8 --setup again"
+fi
+
+say "Start a sandboxed agent in your project:"
 say "  cd ~/my-project && gr8 claude"
-say "Its first run sets up gr8s on this machine, asking for your password if needed."
