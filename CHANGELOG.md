@@ -7,6 +7,15 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Security
+
+- gr8 asks about, counts and shows a host a run reached or was refused only when it
+  is a host name or an address. The sandbox chooses the name, in a TLS server name, a
+  Host header or a DNS query, and control characters in it could redraw the question
+  over a host you never saw; such a name is never asked about, so it stays refused. A
+  refused program's path and its rule are shown on one line, control characters
+  escaped (podster-g4nm.16).
+
 ## [v0.1.1] — 2026-11-29
 
 ### Changed
