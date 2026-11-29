@@ -11,9 +11,6 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Changed
 
-- gr8 needs, and its release carries, gr8s 1.37.2+gr8s.11, which a new cluster
-  starts on even when its default Pod pool overlaps the host's network, as on a
-  VM hosted by another gr8s cluster.
 - A question gr8 asks while a command runs is hard to miss: its row is black on
   yellow, the terminal's bell rings, and the window title names it until you answer,
   then goes back to what it was.
