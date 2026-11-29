@@ -60,7 +60,7 @@ func run() int {
 			"and GPU.\n\n")
 		flags.PrintDefaults()
 	}
-	flags.StringVar(&options.Kubeconfig, "kubeconfig", "", "kubeconfig file (default: $KUBECONFIG, then ~/.config/gr8/kubeconfig, then ~/.kube/config)")
+	flags.StringVar(&options.Kubeconfig, "kubeconfig", "", "kubeconfig file (default: $GR8_KUBECONFIG, then ~/.config/gr8/kubeconfig, then $KUBECONFIG, then ~/.kube/config)")
 	flags.BoolVar(&setup, "setup", false, "get your gr8 credential from this machine's gr8s node, starting it with sudo if it isn't running, then run COMMAND if given")
 	flags.StringVar(&options.Node, "node", "", "node to run on (default: the node with this host's address)")
 	flags.StringVar(&options.Namespace, "namespace", "", "namespace for the Pod (default: the kubeconfig's when it is gr8 or gr8-*, else gr8)")

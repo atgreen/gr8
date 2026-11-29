@@ -24,16 +24,23 @@ import (
 )
 
 // SetupKubeconfig is where gr8 setup leaves the user's own kubeconfig. gr8 reads it
-// before ~/.kube/config, so an existing kubectl setup is left alone.
+// before $KUBECONFIG and ~/.kube/config, so an existing kubectl setup is left alone.
 func SetupKubeconfig(home string) string {
 	return filepath.Join(home, ".config", "gr8", "kubeconfig")
 }
 
-// DefaultKubeconfig is the kubeconfig gr8 uses when none is named: $KUBECONFIG,
-// else the one gr8 setup wrote, else "" for client-go's ~/.kube/config.
+// GR8KubeconfigEnv names gr8's own kubeconfig, so $KUBECONFIG can stay kubectl's:
+// a shell in gr8 can work on another cluster while gr8 runs it on this one.
+const GR8KubeconfigEnv = "GR8_KUBECONFIG"
+
+// DefaultKubeconfig is the kubeconfig gr8 uses when none is named: $GR8_KUBECONFIG,
+// else the one gr8 setup wrote, else "" for client-go's $KUBECONFIG or ~/.kube/config.
 func DefaultKubeconfig(named string, getenv func(string) string, home string) string {
-	if named != "" || getenv("KUBECONFIG") != "" {
+	if named != "" {
 		return named
+	}
+	if path := getenv(GR8KubeconfigEnv); path != "" {
+		return path
 	}
 	if path := SetupKubeconfig(home); isFile(path) {
 		return path

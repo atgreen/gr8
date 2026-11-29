@@ -52,8 +52,8 @@ gr8: waiting for this machine's node to be Ready
 gr8: ready; your kubeconfig is /home/you/.config/gr8/kubeconfig
 ```
 
-When gr8 finds no kubeconfig at all (none named, no `$KUBECONFIG`, no
-`~/.kube/config`), it asks `gr8s-server` for one over `/run/gr8s/gr8.sock`. The
+When gr8 finds no kubeconfig at all (none named, no `$GR8_KUBECONFIG`,
+`$KUBECONFIG` or `~/.kube/config`), it asks `gr8s-server` for one over `/run/gr8s/gr8.sock`. The
 server knows who you are from the kernel (`SO_PEERCRED`), not from anything you
 send, and for you it:
 
@@ -87,8 +87,11 @@ gr8 to one group's members only, run the server with `--gr8-users GROUP` (in
 
 gr8 runs in the kubeconfig's namespace when it is a gr8 one (`gr8` or `gr8-*`),
 and otherwise in `gr8`, so an administrator's kubeconfig behaves as before. It
-reads `~/.config/gr8/kubeconfig` after `--kubeconfig` and `$KUBECONFIG` and before
-`~/.kube/config`, so an existing kubectl setup is left as it is.
+reads `--kubeconfig`, then `$GR8_KUBECONFIG`, then `~/.config/gr8/kubeconfig`, and
+only then `$KUBECONFIG` and `~/.kube/config`, so an existing kubectl setup is left
+as it is. `$KUBECONFIG` can point at another cluster, for kubectl, while gr8 runs
+on this one; set `$GR8_KUBECONFIG` when gr8's own cluster is not the one setup
+wrote.
 
 **What keeps users apart.** Setup records on `gr8-YOU` who owns it: your
 identity, UID and groups (`gr8s.io/gr8-owner`, `gr8s.io/gr8-uid`,
@@ -122,7 +125,7 @@ gr8 [flags] COMMAND [ARG...]
 | `--env NAME` | Pass environment variable NAME through. Repeatable. |
 | `--namespace NAME` | Namespace for the Pod (default: the kubeconfig's when it is `gr8` or `gr8-*`, else `gr8`). |
 | `--node NAME` | Node to run on (default: the one with this host's address). |
-| `--kubeconfig FILE` | Kubeconfig (default: `$KUBECONFIG`, then `~/.config/gr8/kubeconfig`, then `~/.kube/config`). |
+| `--kubeconfig FILE` | Kubeconfig (default: `$GR8_KUBECONFIG`, then `~/.config/gr8/kubeconfig`, then `$KUBECONFIG`, then `~/.kube/config`). |
 | `--setup` | Get your gr8 credential from this machine's gr8s node, starting it with sudo if it isn't running (see Setting up), then run COMMAND if given. |
 | `--keep` | Keep the Pod, and any `--allow` policy, after the command exits. |
 | `--policy NAME\|FILE` | Use this policy instead of the command's own. |

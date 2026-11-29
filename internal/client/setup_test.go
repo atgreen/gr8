@@ -102,11 +102,25 @@ func TestDefaultKubeconfigPrefersWhatSetupWrote(t *testing.T) {
 		t.Errorf("--kubeconfig lost to %q", got)
 	}
 	env["KUBECONFIG"] = "/env"
-	if got := DefaultKubeconfig("", getenv, home); got != "" {
-		t.Errorf("$KUBECONFIG lost to %q", got)
+	if got := DefaultKubeconfig("", getenv, home); got != path {
+		t.Errorf("DefaultKubeconfig = %q, want gr8's own %q before $KUBECONFIG, which stays kubectl's", got, path)
+	}
+	if got := DefaultKubeconfig("", getenv, t.TempDir()); got != "" {
+		t.Errorf("without gr8's own, DefaultKubeconfig = %q, want client-go's $KUBECONFIG", got)
 	}
 	if NeedsSetup("", getenv, t.TempDir()) {
 		t.Error("$KUBECONFIG needs no setup")
+	}
+	env["GR8_KUBECONFIG"] = "/gr8"
+	if got := DefaultKubeconfig("", getenv, home); got != "/gr8" {
+		t.Errorf("$GR8_KUBECONFIG lost to %q", got)
+	}
+	if got := DefaultKubeconfig("/named", getenv, home); got != "/named" {
+		t.Errorf("--kubeconfig lost to %q", got)
+	}
+	delete(env, "KUBECONFIG")
+	if NeedsSetup("", getenv, t.TempDir()) {
+		t.Error("$GR8_KUBECONFIG needs no setup")
 	}
 }
 
