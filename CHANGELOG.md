@@ -7,6 +7,16 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Added
+
+- `gr8 codex` runs OpenAI's Codex CLI as `gr8 claude` runs Claude Code. It gets
+  `~/.codex` for its state; `gr8 --login codex` moves its ChatGPT login into the
+  cluster, so the sandbox holds stand-ins; and it is told about the sandbox and the
+  run's namespace through `developer_instructions`. Its config, profiles, hooks,
+  `.env`, rules and installed copy stay read-only, in `~/.codex` and in a project's
+  `.codex`. A refresh inside the sandbox fails the turn that needed it, since Codex
+  can't save it there; the next turn has the new token.
+
 ### Changed
 
 - What gr8 tells an agent about its run puts the run's namespace right after the

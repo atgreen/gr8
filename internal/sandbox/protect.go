@@ -12,7 +12,8 @@ package sandbox
 // (podster-1gmg.5).
 var ProtectedInWorkspace = []string{
 	".git/hooks", ".git/config", ".husky", ".vscode", ".idea", ".envrc",
-	".mcp.json", ".claude/settings.json", ".claude/settings.local.json", ".gr8",
+	".mcp.json", ".claude/settings.json", ".claude/settings.local.json",
+	".codex/config.toml", ".codex/hooks.json", ".codex/rules", ".gr8",
 }
 
 // protectedInSharedHome are the paths in a real home, shared because the command
@@ -23,10 +24,12 @@ var protectedInSharedHome = []string{
 	".config/gr8", ".ssh", ".gnupg", ".bashrc", ".bash_profile", ".bash_login",
 	".profile", ".zshrc", ".zshenv", ".zprofile", ".config/fish",
 	".config/systemd/user", ".config/autostart",
+	// The agents' own, beyond what ProtectedInWorkspace covers there (podster-70q1).
+	".claude/plugins", ".codex/.env", ".codex/packages",
 }
 
 // pinnedInWorkspace are the directories holding protected paths, bound onto
 // themselves so they become mount points: a mount point can't be renamed or
 // removed, so the command can't move .git aside and write a copy without the
 // protection.
-var pinnedInWorkspace = []string{".git", ".claude"}
+var pinnedInWorkspace = []string{".git", ".claude", ".codex"}

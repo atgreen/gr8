@@ -212,7 +212,11 @@ the host:
   which write `.git/config`, fail. The same holds for an agent's own configuration
   in your home, inside the state it may write: `claude` gets `~/.claude` to keep its
   state, but not `~/.claude/settings.json`, `settings.local.json` or `plugins`, whose
-  hooks run when you next start it outside gr8. (`~/.claude.json` can name MCP
+  hooks run when you next start it outside gr8; `codex` gets `~/.codex`, but not its
+  `config.toml` and profiles (`*.config.toml`), `hooks.json`, `.env`, `rules` or
+  `packages`, where its standalone installer keeps the `codex` you run. In the
+  working directory, `.codex/config.toml`, `hooks.json` and `rules` are read-only
+  too. (`~/.claude.json` can name MCP
   servers as well, but Claude Code rewrites it every run, so it stays writable.)
   Only a file that exists can be kept read-only: one the command makes is named when
   the run ends, to check before you trust it.
@@ -534,7 +538,13 @@ new tokens back to the Secret. While the command runs, gr8 keeps the Secret and 
 host's file in step, whichever expires later winning, so the tool outside the
 sandbox keeps working after a refresh inside it retires its old refresh token.
 
-gr8 knows `claude`. Describe any other tool's login in `~/.config/gr8/logins.yaml`:
+gr8 knows `claude` and `codex` (signed in with ChatGPT: `~/.codex/auth.json`, its
+access token for `chatgpt.com`, refreshed at `auth.openai.com`). Codex saves a refresh
+by renaming a new `auth.json` into place, which the sandbox's stand-in copy doesn't
+allow, so a refresh inside the sandbox reaches the Secret but not Codex's copy: the
+turn that hit an expired token fails, and the next one works with the new token. gr8
+marks the stand-in copy refreshed when the run starts, so Codex doesn't retry that on
+every request. Describe any other tool's login in `~/.config/gr8/logins.yaml`:
 
 ```yaml
 acme:

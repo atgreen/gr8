@@ -44,7 +44,11 @@ type Login struct {
 	RefreshToken string `json:"refreshToken,omitempty"`
 	ExpiresAt    string `json:"expiresAt,omitempty"`
 	// ExpiresUnit is ExpiresAt's form: milliseconds (the default), seconds or rfc3339.
-	ExpiresUnit string      `json:"expiresUnit,omitempty"`
+	ExpiresUnit string `json:"expiresUnit,omitempty"`
+	// RefreshedAt is a key path to when the tool last refreshed, set to the run's
+	// start (RFC 3339) in the sandbox's copy: a tool that judges a token it can't read
+	// by its age would otherwise try a refresh on every request, which it can't save.
+	RefreshedAt string      `json:"refreshedAt,omitempty"`
 	Inject      LoginInject `json:"inject"`
 	// Refresh is the token endpoint; without it the token is used as it stands.
 	Refresh *LoginRefresh `json:"refresh,omitempty"`
@@ -74,6 +78,22 @@ var presetLogins = map[string]Login{
 		ExpiresAt:    "claudeAiOauth/expiresAt",
 		Inject:       LoginInject{Hosts: []string{"api.anthropic.com"}},
 		Refresh:      &LoginRefresh{Hosts: []string{"platform.claude.com"}, Path: "/v1/oauth/token"},
+	},
+	// Codex signed in with ChatGPT: its requests go to chatgpt.com/backend-api with
+	// the access token, and it refreshes at auth.openai.com. auth.json records no
+	// expiry (Codex reads the token's exp and last_refresh), so a refresh at the proxy
+	// wins a tie with the host's copy, as it should: it retired the host's token.
+	"codex": {
+		Commands:     []string{"codex"},
+		File:         ".codex/auth.json",
+		AccessToken:  "tokens/access_token",
+		RefreshToken: "tokens/refresh_token",
+		// A stand-in access token has no exp for Codex to read, so it goes by
+		// last_refresh, and a refresh it can't save (auth.json is bound over in the
+		// sandbox) it drops.
+		RefreshedAt: "last_refresh",
+		Inject:      LoginInject{Hosts: []string{"chatgpt.com"}},
+		Refresh:     &LoginRefresh{Hosts: []string{"auth.openai.com"}, Path: "/oauth/token"},
 	},
 }
 
@@ -354,6 +374,9 @@ func (login Login) PlaceholderArg(home string) string {
 	keys := []string{login.AccessToken}
 	if login.RefreshToken != "" {
 		keys = append(keys, login.RefreshToken)
+	}
+	if login.RefreshedAt != "" {
+		keys = append(keys, "@now:"+login.RefreshedAt)
 	}
 	return login.path(home) + "#" + strings.Join(keys, ",")
 }

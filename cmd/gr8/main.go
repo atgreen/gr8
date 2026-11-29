@@ -75,7 +75,7 @@ func run() int {
 	flags.StringVar(&options.CPU, "cpu", "", "the command's CPUs, e.g. 4 or 500m (default: 1, up to half the node's)")
 	flags.StringVar(&options.Memory, "memory", "", "the command's memory, e.g. 8Gi (default: 1Gi, up to half the node's)")
 	flags.BoolVar(&options.Verbose, "v", false, "report the Pod gr8 creates")
-	flags.StringVar(&login, "login", "", "move the `NAME`d login (claude, or one in ~/.config/gr8/logins.yaml) into the cluster")
+	flags.StringVar(&login, "login", "", "move the `NAME`d login (claude, codex, or one in ~/.config/gr8/logins.yaml) into the cluster")
 	flags.StringVar(&logout, "logout", "", "remove the `NAME`d login from the cluster")
 	flags.BoolVar(&logins, "logins", false, "list the logins gr8 knows and which are stored")
 	flags.StringVar(&attach, "attach", "", "come back to the running command in the run `POD` (see --sessions)")

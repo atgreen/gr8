@@ -42,6 +42,17 @@ var builtinProfiles = []SandboxProfile{
 		p.Home.ReadOnly = []string{".local/share/claude", ".agents"}
 		return p
 	}(),
+	func() SandboxProfile {
+		var p SandboxProfile
+		p.Commands = []string{"codex"}
+		// Its home, $CODEX_HOME: config, sessions, history, its SQLite state and logs,
+		// and the standalone installer's own copy of it (protectedInHome keeps what
+		// runs commands later, that copy among it, read-only).
+		p.Home.ReadWrite = []string{".codex/"}
+		// The skills coding agents share.
+		p.Home.ReadOnly = []string{".agents"}
+		return p
+	}(),
 }
 
 // defaultReadOnly is what every command reads in home: git's configuration, and the

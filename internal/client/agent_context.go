@@ -17,7 +17,7 @@ import (
 const sandboxContext = `You are running inside gr8, a sandbox on the user's own machine. Its limits are enforced outside you; nothing you run can change them.
 
 - Network: only the hostnames the user's policy allows resolve and connect. Any other host fails, typically as "could not resolve host". gr8 asks the user at their terminal whether to allow it. Don't retry, try mirrors, or look for another way round: tell the user which host was refused, and that they can answer gr8's prompt or start again with gr8 --allow HOST.%s
-- Files: you can write the working directory and the paths the user granted; the rest is read-only, and your home directory is private and temporary apart from those grants. Git's hooks and .git/config, .husky, .vscode, .idea, .envrc, .mcp.json, .claude/settings.json, .claude/settings.local.json and .gr8 are read-only by design, because they run code on the user's machine later: say so rather than trying chmod or copies. For the same reason git remote add and git push -u fail.
+- Files: you can write the working directory and the paths the user granted; the rest is read-only, and your home directory is private and temporary apart from those grants. Git's hooks and .git/config, .husky, .vscode, .idea, .envrc, .mcp.json, .claude/settings.json, .claude/settings.local.json, .codex's config, hooks and rules, and .gr8 are read-only by design, as are the same in your own ~/.claude and ~/.codex,, because they run code on the user's machine later: say so rather than trying chmod or copies. For the same reason git remote add and git push -u fail.
 - Credentials: tokens you can see may be stand-ins that gr8's proxy replaces with the real ones for the right host. Don't print, copy or send them elsewhere.
 - A server you start can't be reached from the user's browser unless gr8 was started with --publish PORT; if they need it, tell them so.`
 
@@ -40,28 +40,79 @@ func agentContext(namespace string) string {
 	return fmt.Sprintf(sandboxContext, fmt.Sprintf(clusterContext, namespace))
 }
 
-// agentContextFlags are the arguments that hand a known agent sandboxContext, by
-// the command's name.
-var agentContextFlags = map[string]func(context string) []string{
-	"claude": func(context string) []string { return []string{"--append-system-prompt", context} },
+// agentContextFlag is how a known agent is handed sandboxContext: the arguments
+// that carry it, and whether the user's own arguments set it already.
+type agentContextFlag struct {
+	flags func(context string) []string
+	set   func(arguments []string) bool
+}
+
+// agentContextFlags are, by the command's name, how gr8 tells an agent its context.
+var agentContextFlags = map[string]agentContextFlag{
+	"claude": {
+		flags: func(context string) []string { return []string{"--append-system-prompt", context} },
+		set: func(arguments []string) bool {
+			return slices.ContainsFunc(arguments, func(argument string) bool {
+				return argument == "--append-system-prompt" || strings.HasPrefix(argument, "--append-system-prompt=")
+			})
+		},
+	},
+	// Codex appends developer_instructions to its own prompt as a developer message;
+	// -c takes a TOML value.
+	"codex": {
+		flags: func(context string) []string { return []string{"-c", "developer_instructions=" + tomlString(context)} },
+		set: func(arguments []string) bool {
+			for i, argument := range arguments {
+				value, ok := strings.CutPrefix(argument, "--config=")
+				if !ok {
+					value, ok = strings.CutPrefix(argument, "-c=")
+				}
+				if !ok && (argument == "-c" || argument == "--config") && i+1 < len(arguments) {
+					value, ok = arguments[i+1], true
+				}
+				if ok && strings.HasPrefix(strings.TrimSpace(value), "developer_instructions") {
+					return true
+				}
+			}
+			return false
+		},
+	},
+}
+
+// tomlString is text as a TOML basic string.
+func tomlString(text string) string {
+	var out strings.Builder
+	out.WriteByte('"')
+	for _, r := range text {
+		switch {
+		case r == '"' || r == '\\':
+			out.WriteByte('\\')
+			out.WriteRune(r)
+		case r == '\n':
+			out.WriteString(`\n`)
+		case r == '\t':
+			out.WriteString(`\t`)
+		case r < 0x20 || r == 0x7f:
+			fmt.Fprintf(&out, `\u%04X`, r)
+		default:
+			out.WriteRune(r)
+		}
+	}
+	out.WriteByte('"')
+	return out.String()
 }
 
 // WithAgentContext returns command with the agent told it's sandboxed, and about the
 // run's namespace when it has one, when gr8 knows how to tell it and the user hasn't
-// set that flag themselves.
+// set that themselves.
 func WithAgentContext(command []string, namespace string) []string {
 	if len(command) == 0 {
 		return command
 	}
-	flags, ok := agentContextFlags[filepath.Base(command[0])]
-	if !ok {
+	agent, ok := agentContextFlags[filepath.Base(command[0])]
+	if !ok || agent.set(command[1:]) {
 		return command
 	}
-	extra := flags(agentContext(namespace))
-	if slices.ContainsFunc(command[1:], func(argument string) bool {
-		return argument == extra[0] || strings.HasPrefix(argument, extra[0]+"=")
-	}) {
-		return command
-	}
+	extra := agent.flags(agentContext(namespace))
 	return append(append([]string{command[0]}, extra...), command[1:]...)
 }

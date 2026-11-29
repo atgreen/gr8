@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/atgreen/gr8/internal/sandbox"
 )
@@ -186,5 +187,49 @@ func TestSignInHosts(t *testing.T) {
 	}
 	if got := SignInHosts(logins, "curl", nil); got != nil {
 		t.Errorf("another command: %v", got)
+	}
+}
+
+func TestCodexsLoginKeepsItsIDTokenAndLooksFreshlyRefreshed(t *testing.T) {
+	// Codex signed in with ChatGPT (podster-codex): its tokens are under tokens/, its
+	// id_token must stay a real JWT for it to load the file, and with a stand-in access
+	// token it judges freshness by last_refresh alone.
+	home := t.TempDir()
+	codex := presetLogins["codex"]
+	auth := `{"auth_mode":"chatgpt","OPENAI_API_KEY":null,"tokens":{"id_token":"h.p.s","access_token":"real-access","refresh_token":"real-refresh","account_id":"acct"},"last_refresh":"2026-01-01T00:00:00Z"}`
+	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte(auth), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tokens, err := codex.HostTokens(home)
+	if err != nil || tokens.AccessToken != "real-access" || tokens.RefreshToken != "real-refresh" {
+		t.Fatalf("HostTokens = %+v, %v", tokens, err)
+	}
+	if !reflect.DeepEqual(codex.Hosts(), []string{"chatgpt.com", "auth.openai.com"}) {
+		t.Errorf("hosts %v", codex.Hosts())
+	}
+	arg := codex.PlaceholderArg(home)
+	path, keyList, _ := strings.Cut(arg, "#")
+	standIn, err := sandbox.StandInFile(path, []byte(auth), strings.Split(keyList, ","))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Tokens      map[string]string `json:"tokens"`
+		LastRefresh string            `json:"last_refresh"`
+	}
+	if err := json.Unmarshal(standIn, &document); err != nil {
+		t.Fatal(err)
+	}
+	if document.Tokens["access_token"] != sandbox.StandInToken || document.Tokens["refresh_token"] != sandbox.StandInToken {
+		t.Errorf("tokens not stood in: %v", document.Tokens)
+	}
+	if document.Tokens["id_token"] != "h.p.s" || document.Tokens["account_id"] != "acct" {
+		t.Errorf("id_token or account_id changed: %v", document.Tokens)
+	}
+	if at, err := time.Parse(time.RFC3339, document.LastRefresh); err != nil || time.Since(at) > time.Minute {
+		t.Errorf("last_refresh %q isn't now", document.LastRefresh)
 	}
 }
