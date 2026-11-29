@@ -4,6 +4,7 @@
 package client
 
 import (
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -44,4 +45,16 @@ func CommandInHome(command, home string) []string {
 func inside(path, home string) bool {
 	relative, err := filepath.Rel(home, path)
 	return err == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, "../")
+}
+
+// checkSharedHome refuses a run from home or a directory above it unless share: the
+// command may write its working directory, so it would write the real home, where
+// gr8 keeps the policies it trusts and the shell keeps what it runs at login
+// (podster-1gmg.6). Shared, the sandbox still keeps those read-only.
+func checkSharedHome(cwd, home string, share bool) error {
+	if share || home == "" || !within(home, cwd) {
+		return nil
+	}
+	return fmt.Errorf("%s holds your home directory, so the command could write all of it; "+
+		"run gr8 in a project directory, or pass --share-home to allow it", cwd)
 }

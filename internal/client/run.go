@@ -48,6 +48,7 @@ type Options struct {
 	NoAudio    bool        // withhold the audio sockets
 	NoGPU      bool        // withhold the GPU render nodes
 	NoCluster  bool        // don't give the run a namespace of its own on gr8s
+	ShareHome  bool        // --share-home: run even from $HOME or above it, writing the real home
 	Policy     string      // --policy: a policy file, or a name in ~/.config/gr8/policies
 	CPU        string      // the command's CPU, request and limit; default SandboxResources
 	Memory     string      // the command's memory, request and limit
@@ -97,6 +98,9 @@ func Run(options Options) (int, error) {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
+		return 0, err
+	}
+	if err := checkSharedHome(cwd, home, options.ShareHome); err != nil {
 		return 0, err
 	}
 	policy, values, err := loadPolicy(&options, home, cwd)
@@ -300,7 +304,12 @@ func Run(options Options) (int, error) {
 		}
 	}
 	// A git worktree's repository, and the state tools keep beside it, lie outside it.
-	options.ReadWrite = append(options.ReadWrite, WorktreeShared(cwd)...)
+	for _, shared := range WorktreeShared(cwd) {
+		// Never all of home, however a .git file came to name it (podster-1gmg.2).
+		if !within(home, shared) {
+			options.ReadWrite = append(options.ReadWrite, shared)
+		}
+	}
 	options.PlaceholderFiles = grant.Placeholders
 	for name, value := range grant.Env {
 		options.Placeholders = append(options.Placeholders, name+"="+value)
@@ -425,6 +434,7 @@ func loadPolicy(options *Options, home, cwd string) (*Policy, []string, error) {
 		return nil, nil, err
 	}
 	options.logf("policy %s", file.Path)
+	file.approved = raw
 	options.policyFile = &file
 	var values []string
 	for _, credential := range policy.Spec.valueCredentials() {

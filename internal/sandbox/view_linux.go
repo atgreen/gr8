@@ -283,8 +283,50 @@ func protectedPaths(hostRoot string, config Config) []protection {
 			protections = append(protections, protection{filepath.Join(root, "hooks"), true},
 				protection{filepath.Join(root, "config"), true})
 		}
+		// A worktree's or submodule's .git is a file naming its repository: rewritten,
+		// it would name another (podster-1gmg.2).
+		if isFile(filepath.Join(hostRoot, root, ".git")) {
+			protections = append(protections, protection{filepath.Join(root, ".git"), true})
+		}
+		// Submodules' repositories, at any depth, run their own hooks and config.
+		for _, git := range []string{filepath.Join(root, ".git"), root} {
+			for _, module := range submoduleRepositories(hostRoot, filepath.Join(git, "modules")) {
+				protections = append(protections, protection{filepath.Join(module, "hooks"), true},
+					protection{filepath.Join(module, "config"), true})
+			}
+		}
+	}
+	if !config.PrivateHome() && config.Home != "" && config.Home != "/" {
+		for _, name := range protectedInSharedHome {
+			protections = append(protections, protection{filepath.Join(config.Home, name), true})
+		}
 	}
 	return protections
+}
+
+// submoduleRepositories are the git directories under modules, a .git/modules,
+// and those nested in their own modules directories. A submodule's name may hold
+// slashes, so a directory that isn't a repository is searched too; a repository's
+// objects and refs aren't.
+func submoduleRepositories(hostRoot, modules string) []string {
+	entries, err := os.ReadDir(filepath.Join(hostRoot, modules))
+	if err != nil {
+		return nil
+	}
+	var found []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		path := filepath.Join(modules, entry.Name())
+		if isFile(filepath.Join(hostRoot, path, "HEAD")) && isDir(filepath.Join(hostRoot, path, "objects")) {
+			found = append(found, path)
+			found = append(found, submoduleRepositories(hostRoot, filepath.Join(path, "modules"))...)
+		} else {
+			found = append(found, submoduleRepositories(hostRoot, path)...)
+		}
+	}
+	return found
 }
 
 func holdBinds(hostRoot string, config Config) ([]heldBind, error) {

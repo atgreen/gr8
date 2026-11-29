@@ -70,6 +70,7 @@ func run() int {
 	flags.BoolVar(&options.NoAudio, "no-audio", false, "withhold audio (and the microphone)")
 	flags.BoolVar(&options.NoGPU, "no-gpu", false, "withhold the GPU render nodes")
 	flags.BoolVar(&options.NoCluster, "no-cluster", false, "don't give the run a namespace of its own on gr8s, for the command's kubectl")
+	flags.BoolVar(&options.ShareHome, "share-home", false, "run even from your home directory or above it, letting the command write your real home (gr8's policies, ~/.ssh and shell startup files stay read-only)")
 	flags.StringVar(&options.Policy, "policy", "", "the policy `FILE`, or a name in ~/.config/gr8/policies (default: the command's own)")
 	flags.StringVar(&options.CPU, "cpu", "", "the command's CPUs, e.g. 4 or 500m (default: 1, up to half the node's)")
 	flags.StringVar(&options.Memory, "memory", "", "the command's memory, e.g. 8Gi (default: 1Gi, up to half the node's)")

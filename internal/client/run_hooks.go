@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 )
 
 // RunFacts are what a policy's run scripts are told about the run, in GR8_*
@@ -51,5 +52,12 @@ func runWarning(raw []byte) string {
 	if err != nil || (policy.Spec.Run.Before == "" && policy.Spec.Run.After == "") {
 		return ""
 	}
-	return "Its run scripts run on your machine, as you, outside the sandbox.\n"
+	warning := "Its run scripts run on your machine, as you, outside the sandbox:\n"
+	for _, script := range []struct{ name, text string }{{"before", policy.Spec.Run.Before}, {"after", policy.Spec.Run.After}} {
+		if script.text != "" {
+			// Quoted, so the script is shown exactly, one line however many it has.
+			warning += fmt.Sprintf("  %s: %s\n", script.name, strconv.Quote(script.text))
+		}
+	}
+	return warning
 }

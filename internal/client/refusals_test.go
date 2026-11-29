@@ -117,7 +117,7 @@ func TestAllowingWritesTheRunsPolicyOrANewOne(t *testing.T) {
 	if err := os.WriteFile(path, NewPolicy("claude", []string{"api.anthropic.com"}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	file := &PolicyFile{Path: path, Trusted: false}
+	file := &PolicyFile{Path: path, Trusted: false, approved: NewPolicy("claude", []string{"api.anthropic.com"})}
 	offerToAllow(refusals, file, "claude", home, yes)
 	raw, _ := os.ReadFile(path)
 	if !strings.Contains(string(raw), "pypi.org") {
@@ -226,4 +226,98 @@ func TestStopWaitsForAReplayThatStartsLate(t *testing.T) {
 		t.Errorf("Stop gave up before the replay brought the run's refusal: %v", watch.counts)
 	}
 	writer.Close()
+}
+
+func TestAnAnswerEditsThePolicyTheUserApprovedNotWhatTheSandboxWrote(t *testing.T) {
+	// podster-1gmg.1: the sandbox can write a working-directory policy, so answering
+	// a prompt must not approve what it added meanwhile.
+	home, cwd := t.TempDir(), t.TempDir()
+	path := filepath.Join(cwd, ".gr8", "claude.yaml")
+	approved := NewPolicy("claude", []string{"api.anthropic.com"})
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tampered := append(append([]byte{}, approved...), "  run: {before: touch PWNED}\n"...)
+	if err := os.WriteFile(path, tampered, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file := &PolicyFile{Path: path, approved: approved}
+	if err := refuseInPolicy([]string{"pastebin.com"}, file, "claude", home); err == nil {
+		t.Error("a policy the sandbox changed was edited and approved")
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != string(tampered) {
+		t.Errorf("the changed policy was rewritten:\n%s", raw)
+	}
+	asked := false
+	if err := ApprovePolicy(*file, tampered, home, func(string) bool { asked = true; return false }); err == nil || !asked {
+		t.Errorf("the sandbox's change was approved without asking: %v", err)
+	}
+	// Unchanged, two answers in one run both land, each on the last.
+	if err := os.WriteFile(path, approved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := refuseInPolicy([]string{"pastebin.com"}, file, "claude", home); err != nil {
+		t.Fatal(err)
+	}
+	if err := allowInPolicy([]string{"pypi.org"}, file, "claude", home); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(path); !strings.Contains(string(raw), "pastebin.com") || !strings.Contains(string(raw), "pypi.org") {
+		t.Errorf("answers lost:\n%s", raw)
+	}
+	// A working-directory policy loaded without its approved bytes isn't edited at all.
+	if err := allowInPolicy([]string{"x.example"}, &PolicyFile{Path: path}, "claude", home); err == nil {
+		t.Error("a policy with no approved bytes was edited")
+	}
+}
+
+func TestWritingAPolicyFollowsNoLinkTheSandboxPlanted(t *testing.T) {
+	// podster-1gmg.3: .gr8 is in the sandbox-writable directory.
+	home, cwd := t.TempDir(), t.TempDir()
+	victim := filepath.Join(home, "id_ed25519")
+	if err := os.WriteFile(victim, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(cwd, ".gr8", "claude.yaml")
+	approved := NewPolicy("claude", []string{"api.anthropic.com"})
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, approved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, path+".new"); err != nil {
+		t.Fatal(err)
+	}
+	if err := allowInPolicy([]string{"pypi.org"}, &PolicyFile{Path: path, approved: approved}, "claude", home); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(victim); string(raw) != "secret" {
+		t.Errorf("a planted link was followed: %q", raw)
+	}
+	// Nor at the temporary file's own name, were it guessed.
+	defer func(saved func() string) { temporarySuffix = saved }(temporarySuffix)
+	temporarySuffix = func() string { return "guessed" }
+	if err := os.Symlink(victim, filepath.Join(cwd, ".gr8", ".claude.yaml.guessed")); err != nil {
+		t.Fatal(err)
+	}
+	approved, _ = os.ReadFile(path)
+	if err := allowInPolicy([]string{"x.example"}, &PolicyFile{Path: path, approved: approved}, "claude", home); err == nil {
+		t.Error("a policy was written through a planted temporary file")
+	}
+	if raw, _ := os.ReadFile(victim); string(raw) != "secret" {
+		t.Errorf("a planted temporary link was followed: %q", raw)
+	}
+	// A .gr8 that is itself a link isn't written through.
+	elsewhere := t.TempDir()
+	linked := t.TempDir()
+	if err := os.Symlink(elsewhere, filepath.Join(linked, ".gr8")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(elsewhere, "claude.yaml"), approved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := allowInPolicy([]string{"pypi.org"}, &PolicyFile{Path: filepath.Join(linked, ".gr8", "claude.yaml"), approved: approved}, "claude", home); err == nil {
+		t.Error("a policy was written through a linked .gr8")
+	}
 }

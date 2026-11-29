@@ -34,6 +34,28 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   before each run for them, in `~/.local/state/gr8/undo`, which can be deleted.
   `gr8 --history` no longer lists the files a run changed.
 
+### Security
+
+Fixes from a security review of this release (podster-1gmg):
+
+- Answering "always" or "never" to a host prompt could approve changes the
+  sandboxed command made meanwhile to a working-directory `.gr8` policy, such as
+  a `run.before` script; gr8 now edits the policy you approved and refuses if the
+  file changed. An existing `.gr8` is now read-only to the command.
+- A `.git` file the command wrote could make the next run grant any directory,
+  your home included, read-write. gr8 now grants only a worktree's or submodule's
+  own repository, never home or above it, and keeps a `.git` file read-only.
+- gr8 could follow a link the command planted beside a `.gr8` policy and
+  overwrite a file of yours when it edited the policy; it now writes through a
+  held directory and follows no link there.
+- A policy's carriage returns or Unicode format characters could hide lines in
+  the approval prompt; they are now shown as escapes, and run scripts are quoted.
+- `.claude/settings.local.json` and submodules' git hooks and config under
+  `.git/modules` were writable; they are now protected like the rest.
+- gr8 no longer starts in `$HOME` or a directory above it, where the command could
+  write all of your home, without `--share-home`; with it, `~/.config/gr8`,
+  `~/.ssh`, `~/.gnupg` and the shells' startup files stay read-only.
+
 ### Fixed
 
 - **Security:** a policy's `egress.binaries`, which lets only named programs reach a
