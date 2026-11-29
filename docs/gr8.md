@@ -34,8 +34,9 @@ means "could not resolve host".
 - A kubeconfig that can create Pods in the `gr8` namespace. `--allow` also needs
   permission to create ClusterNetworkPolicies, and `gr8 --login` needs permission
   to create Secrets and SecurityProfiles.
-- Linux with Landlock (kernel 5.13 or later). gr8 refuses to run a command
-  unconfined on a kernel without it.
+- Linux 6.6 or later: gr8s's dataplane needs TCX eBPF (6.6), and gr8 needs
+  Landlock (5.13). gr8 refuses to run a command unconfined on a kernel without
+  Landlock.
 
 The RPM and DEB packages install `/usr/bin/gr8` and depend on the gr8s
 package. From a source tree, `make gr8` builds `build/gr8`.
@@ -60,9 +61,9 @@ send, and for you it:
 - makes your own namespace, `gr8-YOU`, where your runs, logins and their Secrets
   live, out of other users' reach;
 - grants you, as the user `gr8:YOU`, what gr8 needs and no more: Pods, their
-  exec, Secrets and SecurityProfiles in `gr8-YOU`; reading Nodes and your
-  namespace; and the SandboxProfiles and ClusterNetworkPolicies gr8 creates for a
-  run;
+  exec and port-forward, Secrets, SecurityProfiles and the node's flow events in
+  `gr8-YOU`; reading Nodes and your namespace; and the SandboxProfiles and
+  ClusterNetworkPolicies gr8 creates for a run;
 - answers with your kubeconfig, a client certificate for `gr8:YOU` with `gr8-YOU`
   as its namespace, which gr8 saves to `~/.config/gr8/kubeconfig`.
 
