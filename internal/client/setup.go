@@ -229,6 +229,9 @@ func Setup(home string) error {
 	if err := waitForLocalNode(ctx, clientset); err != nil {
 		return err
 	}
+	// The node fetches the sandbox's image for its first Pod: now, while setup is
+	// expected to take a while, rather than in the first run.
+	PrepareSandboxImage(ctx, clientset, DefaultNamespace(path), DefaultImage, os.Stderr)
 	fmt.Fprintf(os.Stderr, "gr8: ready; your kubeconfig is %s\n", path)
 	return nil
 }

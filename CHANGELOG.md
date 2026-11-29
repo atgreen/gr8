@@ -25,6 +25,11 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Changed
 
+- `gr8 --setup`, and so `install.sh`, has this machine's node fetch the sandbox's
+  image once it is ready, with a spinner showing what the node is doing, so a new
+  machine's first `gr8` run starts in under a second rather than waiting a quarter
+  of a minute for it. A pull that fails is retried as the node retries it; one that
+  still fails after two minutes is left to the first run.
 - What gr8 tells an agent about its run puts the run's namespace right after the
   network limits, and says to run any container it needs there with kubectl; an
   agent whose run has no namespace is told so, and to tell the user when a task
