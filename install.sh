@@ -28,12 +28,24 @@ else
   fail "run as root, or install sudo"
 fi
 
+# fetch_package shows a progress bar on a terminal: the packages are most of the
+# install's time.
 if command -v curl >/dev/null 2>&1; then
   fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
   fetch_text() { curl -fsSL --retry 3 "$1"; }
+  if [ -t 2 ]; then
+    fetch_package() { curl -fL --retry 3 --progress-bar -o "$2" "$1"; }
+  else
+    fetch_package() { fetch "$@"; }
+  fi
 elif command -v wget >/dev/null 2>&1; then
   fetch() { wget -q -O "$2" "$1"; }
   fetch_text() { wget -q -O - "$1"; }
+  if [ -t 2 ]; then
+    fetch_package() { wget -q --show-progress -O "$2" "$1"; }
+  else
+    fetch_package() { fetch "$@"; }
+  fi
 else
   fail "needs curl or wget"
 fi
@@ -109,7 +121,7 @@ done
 
 for package in $packages; do
   say "downloading $package"
-  fetch "$base/$package" "$work/$package" || fail "couldn't download $package"
+  fetch_package "$base/$package" "$work/$package" || fail "couldn't download $package"
 done
 (
   cd "$work"
