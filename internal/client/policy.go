@@ -67,6 +67,19 @@ type PolicySpec struct {
 		CPU    string `json:"cpu,omitempty"`
 		Memory string `json:"memory,omitempty"`
 	} `json:"resources,omitempty"`
+	Run PolicyRun `json:"run,omitempty"`
+}
+
+// PolicyRun is what runs on the host, as the user and outside the sandbox, around
+// the command: shell scripts written in the policy itself, so approving a project's
+// policy approves their text (podster-q7bm).
+type PolicyRun struct {
+	// Before runs once the sandbox is ready, just before the command; when it fails,
+	// the command doesn't run.
+	Before string `json:"before,omitempty"`
+	// After runs when the command exits, whatever its status, but not while it
+	// goes on running in a session the user left.
+	After string `json:"after,omitempty"`
 }
 
 // PolicyCredential is one credential the proxy injects into requests to Hosts.
@@ -340,11 +353,11 @@ func ApprovePolicy(file PolicyFile, raw []byte, home string, ask func(prompt str
 	case err == nil && string(approved) == string(raw):
 		return nil
 	case err == nil:
-		if !ask(fmt.Sprintf("%s changed since you approved it:\n%s\nUse it?", file.Path, LineDiff(string(approved), string(raw)))) {
+		if !ask(fmt.Sprintf("%s changed since you approved it:\n%s\n%sUse it?", file.Path, LineDiff(string(approved), string(raw)), runWarning(raw))) {
 			return fmt.Errorf("%s changed and was not approved", file.Path)
 		}
 	case errors.Is(err, os.ErrNotExist):
-		if !ask(fmt.Sprintf("%s is in the working directory, which the sandbox can write. It grants:\n%s\nUse it?", file.Path, raw)) {
+		if !ask(fmt.Sprintf("%s is in the working directory, which the sandbox can write. It grants:\n%s\n%sUse it?", file.Path, raw, runWarning(raw))) {
 			return fmt.Errorf("%s was not approved", file.Path)
 		}
 	default:

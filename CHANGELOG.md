@@ -9,6 +9,10 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Added
 
+- A policy's `run.before` and `run.after` scripts run on the host, as you, just
+  before the command and when it exits, with `GR8_COMMAND`, `GR8_RUN`, `GR8_DIR`
+  and `GR8_EXIT`. A failing `before` stops the run. Approving a project's policy
+  approves their text, and gr8 says that they run outside the sandbox.
 - Each run gets a namespace of its own on gr8s, deleted when it ends, where the
   command's `kubectl` can run Pods: as you, under the run's network policy and its
   share of CPU and memory, and nothing else on the cluster. The sandbox reaches the
