@@ -55,23 +55,22 @@ func runSession(ctx context.Context, config *rest.Config, clientset kubernetes.I
 	pod *corev1.Pod, launcher string, command []string, gate *terminalGate) (status int, left bool, err error) {
 	start := command
 	for {
-		_, err := execInPod(ctx, config, clientset, pod, relayArgv(launcher, start), gate)
+		_, relayErr := execInPod(ctx, config, clientset, pod, relayArgv(launcher, start), gate)
 		if ctx.Err() != nil {
 			// A hang-up or kill, of gr8 or its terminal: the command goes on.
 			return 0, true, nil
 		}
-		// A broken stream ends the relay as the command ending does, and client-go
-		// may report neither, so the session is asked which it was.
-		if err == nil {
-			status, err = execQuiet(ctx, config, clientset, pod, []string{launcher, sandbox.Internal, "attach", "--status"})
-			switch {
-			case err == nil && status == sandbox.ExitSessionGone:
-				return 0, false, errSessionGone
-			case err == nil && status != sandbox.ExitSessionRunning:
-				return status, false, nil
-			case err == nil:
-				err = errors.New("the stream ended while the command runs")
-			}
+		// After a break, ask briefly: a sandbox on this host answers at once, and one
+		// that doesn't is what the reconnecting banner is for.
+		ask, cancel := ctx, context.CancelFunc(func() {})
+		if relayErr != nil {
+			ask, cancel = context.WithTimeout(ctx, 3*time.Second)
+		}
+		status, statusErr := execQuiet(ask, config, clientset, pod, []string{launcher, sandbox.Internal, "attach", "--status"})
+		cancel()
+		done, status, err := afterRelay(relayErr, status, statusErr)
+		if done {
+			return status, false, err
 		}
 		start = nil
 		// At a terminal, on its bottom row, so a full-screen command's screen is
@@ -93,6 +92,27 @@ func runSession(ctx context.Context, config *rest.Config, clientset kubernetes.I
 		default:
 			return 0, false, errSessionGone
 		}
+	}
+}
+
+// afterRelay says whether a relay's end was the command's, from relayErr and the
+// session's answer to --status (status, or statusErr). A broken stream ends the relay
+// as the command ending does, and the command ending can look like a broken stream:
+// client-go may report neither, and the node can fail a finished exec whose last
+// input arrived late. So the session's answer decides, and err, when not done, is
+// why gr8 reconnects.
+func afterRelay(relayErr error, status int, statusErr error) (done bool, code int, err error) {
+	switch {
+	case statusErr == nil && status == sandbox.ExitSessionGone:
+		return true, 0, errSessionGone
+	case statusErr == nil && status != sandbox.ExitSessionRunning:
+		return true, status, nil
+	case relayErr != nil:
+		return false, 0, relayErr
+	case statusErr != nil:
+		return false, 0, statusErr
+	default:
+		return false, 0, errors.New("the stream ended while the command runs")
 	}
 }
 
