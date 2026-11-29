@@ -35,6 +35,9 @@ const (
 	LabelUser      = "gr8s.io/gr8-user"
 	// LabelRun is the Pod's name, so a policy can select this one run.
 	LabelRun = "gr8s.io/gr8-run"
+	// LabelRunProfile names the run's own SandboxProfile. The node holds the Pod's
+	// network, failing closed, until it has that profile (podster-1npq).
+	LabelRunProfile = "gr8s.io/gr8-run-profile"
 )
 
 // NetworkReady is the readiness gate a gr8 Pod waits on: the node reports it once it
@@ -60,6 +63,8 @@ type PodRequest struct {
 	Identity  Identity
 	GPU       bool // ask for the node's GPU render nodes (GPUResource)
 	Ask       bool // the user is at the terminal, to be asked about a refused host
+	// RunProfile says the run has a SandboxProfile of its own, named as the Pod.
+	RunProfile bool
 	// Resources are the command's CPU and memory requests and limits.
 	Resources corev1.ResourceRequirements
 }
@@ -88,6 +93,9 @@ func NewPod(request PodRequest, suffix string) *corev1.Pod {
 	}
 	if request.Ask {
 		labels[LabelAsk] = "true"
+	}
+	if request.RunProfile {
+		labels[LabelRunProfile] = name
 	}
 	return &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
