@@ -29,28 +29,50 @@ terminal, desktop and GPU. What makes it a Pod is everything around those
 processes: its own network namespace and address, a cgroup, and Landlock rules
 that limit what files it can see.
 
-Because gr8s sees the sandbox as a Pod, the sandbox gets what Kubernetes gives any
-workload:
+You never need to touch gr8s or `kubectl` to use gr8. But because the sandbox
+is a Pod, it gets what the Kubernetes ecosystem already gives any workload,
+instead of a second set of tools built just for agents:
 
+- **Telemetry where you already look.** Every DNS answer, connection verdict
+  and HTTP request is a flow event. gr8s can ship them as OpenTelemetry log
+  records over OTLP, to a Collector, Loki or your vendor, using the standard
+  `OTEL_*` variables. Each record names the Pod, the verdict and the policies
+  that decided it.
+- **Rules a user can't loosen.** An administrator's ClusterNetworkPolicy, at a
+  higher priority than the ones gr8 makes for a run, holds whatever the run asks
+  for. ResourceQuota, LimitRange and CEL admission policies work as they do on
+  any cluster.
+- **Many users, one machine.** Each user gets a namespace of their own and only
+  the access gr8 needs in it. gr8s learns who you are from the kernel, not from
+  anything you send, and one user can't read another's credentials or widen
+  another's runs.
+- **Credentials as Secrets.** Real tokens live in the cluster, encrypted at rest
+  by default on a new install, and the sandbox holds only stand-ins. Any Secret
+  will do, so External Secrets Operator can keep them in Vault, AWS Secrets
+  Manager or 1Password, and gr8 never reads your machine for them.
 - **Policy as objects.** What the agent can reach is a ClusterNetworkPolicy,
-  enforced by gr8s's eBPF dataplane in the kernel. You can read, write and review
-  it like any other Kubernetes resource.
-- **Credentials as Secrets.** Real tokens live in the cluster. The sandbox holds
-  only stand-ins.
-- **Limits as resource requests.** CPU and memory are the Pod's requests and
-  limits.
-- **Labels for scope.** Each run is labelled with its command, user and run name,
-  so a policy can apply to one command, one user or one run.
+  enforced by gr8s's eBPF dataplane in the kernel. Review it in a pull request,
+  apply it with `kubectl`, and select a command, a user or a single run by label.
 - **A namespace for the agent.** Each run gets a namespace of its own, deleted
   when the run ends. The agent's `kubectl` can run Pods there, such as a
   database for its tests. They run as you, under the run's network limits and
   its share of CPU and memory, and the agent can reach nothing else on the
   cluster.
-- **The usual tools.** `kubectl get pods` lists your sandboxes, and the
-  gr8s dashboard shows each sandbox and its network flows live.
+- **The same policy on a laptop and a cluster.** gr8 can run a command on a gr8s
+  cluster you already have, under the objects you wrote for your own machine.
+  gr8s passes all 462 cases of the upstream Kubernetes v1.37
+  `certified-conformance` selection
+  ([results](https://github.com/atgreen/gr8s/blob/main/docs/CONFORMANCE.md)).
+- **The usual tools.** `kubectl get pods` lists your sandboxes, `kubectl top`
+  shows their CPU and memory, and the gr8s dashboard draws each sandbox and its
+  network flows live.
 
-You never need to touch gr8s or `kubectl` to use gr8. They are there when you
-want to see or control what the agent does.
+### A whole cluster for a sandbox?
+
+gr8s is one process (plus containerd) that idles at about 470 MB resident, and
+a `gr8` run takes about 2.5 seconds from start to exit, measured on a 4-vCPU test
+VM. It runs whether or not a sandbox is open, so the second run costs no more
+than the first.
 
 <p align="center">
   <img src="docs/architecture.svg" width="100%" alt="On your Linux machine, the agent runs as native processes in a gr8 sandbox inside a Pod network namespace. Landlock limits its files to the project, a private home and read-only tools; cgroups limit CPU and memory. All its traffic meets eBPF policy in the kernel: lookups go to synthetic DNS, which answers only allowed names; connections to allowed names go to the egress proxy, which checks host, program and request and injects real credentials from a store outside the sandbox on the way to authorized services. Everything else is denied. gr8s holds the policy, credentials and flow telemetry.">
@@ -127,11 +149,11 @@ Unlike application-level proxy configuration alone, network enforcement does not
 - Interactive approval of new destinations.
 - Auditing independent of the sandboxed application.
 
-An agent cannot bypass its network policy simply by ignoring proxy environment variables or using a different networking library.
+No program needs proxy settings: synthetic DNS sends every connection to the egress proxy, so tools that know nothing of proxies work unchanged, and none can go around it.
 
 ### Give programs permissions, not just destinations
 
-Allowing a hostname does not have to mean allowing every program to communicate with it.
+Allowing a hostname does not have to mean allowing every program to communicate with it. The kernel tells the node which program opened each connection, so gr8 needs no wrapper around the tool.
 
 Here git may reach github.com and curl may not:
 
@@ -202,6 +224,30 @@ gr8 --history-verify
 Inspect previously executed commands, contacted destinations, policy violations and project modifications.
 
 Live network telemetry includes DNS decisions, connection verdicts and inspected HTTP requests. Run history is hash-chained to help detect tampering.
+
+### Watch it live
+
+```sh
+gr8s dashboard --kubeconfig ~/.config/gr8/kubeconfig
+```
+
+The gr8s dashboard draws each sandbox and every site it talks to as a live map.
+Select a connection to see the policy rule that allowed it, or why it was
+refused. Nothing to install: the dashboard is part of gr8s.
+
+### Send it to your observability stack
+
+gr8s ships every flow event as an OpenTelemetry log record when its server has
+these in `/etc/gr8s/server.env`:
+
+```sh
+OTEL_LOGS_EXPORTER=otlp
+OTEL_EXPORTER_OTLP_ENDPOINT=http://collector.example:4318
+```
+
+Each record carries the Pod, namespace and node, the verdict, its reason and the
+policies that decided it, the addresses and ports, and for an HTTP request its
+method, path and status.
 
 ### A sandbox that works with your desktop
 
