@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,7 +62,26 @@ func ParseProgramRefusal(line []byte, pod string) (ProgramRefusal, bool) {
 		return ProgramRefusal{}, false
 	}
 	onlyBy, _, _ = strings.Cut(onlyBy, ", not ")
-	return ProgramRefusal{Host: host, Program: flow.L7.Process, OnlyBy: onlyBy}, true
+	return ProgramRefusal{Host: host, Program: printableLine(flow.L7.Process), OnlyBy: printableLine(onlyBy)}, true
+}
+
+// flowHost is a host a flow event names, as gr8 shows and asks about it: lowercased,
+// without a trailing dot, and only when it is a hostname or an address. The sandbox
+// chooses what it names, in a TLS server name, a Host header or a DNS query, so a
+// name holding a terminal's control characters could redraw the question it is
+// asked about (podster-g4nm.16); such a name is never shown, and so never allowed.
+func flowHost(raw string) (string, bool) {
+	host := strings.ToLower(strings.TrimSuffix(raw, "."))
+	if policyHost.MatchString(host) || net.ParseIP(strings.Trim(host, "[]")) != nil {
+		return host, true
+	}
+	return "", false
+}
+
+// printableLine is printable for text shown within one line: a newline or tab the
+// sandbox put in a program's path is shown escaped too.
+func printableLine(text string) string {
+	return strings.NewReplacer("\n", `\n`, "\t", `\t`).Replace(printable(text))
 }
 
 // ParseRefusal reads one flow event, a JSON line from the flows API, and returns the
@@ -87,8 +107,7 @@ func ParseRefusal(line []byte, pod string) (string, bool) {
 	case "egress":
 		host = flow.L7.Host
 	}
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	return host, host != ""
+	return flowHost(host)
 }
 
 // flowBefore says whether the flow event in line happened before since. A watch
@@ -560,7 +579,7 @@ func ParseReached(line []byte, pod string) (string, bool) {
 		flow.L7.Host == "" {
 		return "", false
 	}
-	return strings.ToLower(flow.L7.Host), true
+	return flowHost(flow.L7.Host)
 }
 
 // Reached are the hosts the run connected to and how often; call it after Stop.

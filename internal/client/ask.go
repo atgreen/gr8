@@ -419,7 +419,8 @@ func ParsePending(line []byte, pod string) (string, bool) {
 	if json.Unmarshal(line, &flow) != nil || flow.Pod != pod || flow.Verdict != "PENDING" || flow.L7.Host == "" {
 		return "", false
 	}
-	return strings.ToLower(flow.L7.Host), true
+	// Not a hostname: never asked about, so the node refuses it when its hold ends.
+	return flowHost(flow.L7.Host)
 }
 
 // titleText is text as it can go in a window title: without control characters,
