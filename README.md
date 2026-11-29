@@ -15,6 +15,38 @@ Keep your terminal, your tools, your source code, your desktop and your GPU. No 
 
 Your agent runs locally. Its permissions are not yours.
 
+## A sandbox that is also a Pod
+
+gr8 does not enforce its controls on its own. It leans on
+[gr8s](https://github.com/atgreen/gr8s), a Kubernetes-compatible cluster in one
+binary, which gr8 installs and starts on your machine. Each `gr8` run asks
+gr8s's node on this machine for a Pod, and the agent runs in that Pod.
+
+The Pod is not a container in the usual sense. It has no image of yours, no copy
+of your project and no separate root filesystem. The agent runs as ordinary
+processes on your own filesystem, with your programs and libraries, and your
+terminal, desktop and GPU. What makes it a Pod is everything around those
+processes: its own network namespace and address, a cgroup, and Landlock rules
+that limit what files it can see.
+
+Because gr8s sees the sandbox as a Pod, the sandbox gets what Kubernetes gives any
+workload:
+
+- **Policy as objects.** What the agent can reach is a ClusterNetworkPolicy,
+  enforced by gr8s's eBPF dataplane in the kernel. You can read, write and review
+  it like any other Kubernetes resource.
+- **Credentials as Secrets.** Real tokens live in the cluster. The sandbox holds
+  only stand-ins.
+- **Limits as resource requests.** CPU and memory are the Pod's requests and
+  limits.
+- **Labels for scope.** Each run is labelled with its command, user and run name,
+  so a policy can apply to one command, one user or one run.
+- **The usual tools.** `kubectl get pods` lists your sandboxes, and the
+  gr8s dashboard shows each sandbox and its network flows live.
+
+You never need to touch gr8s or `kubectl` to use gr8. They are there when you
+want to see or control what the agent does.
+
 <p align="center">
   <img src="docs/architecture.svg" width="100%" alt="On your Linux machine, the agent runs as native processes in a gr8 sandbox inside a Pod network namespace. Landlock limits its files to the project, a private home and read-only tools; cgroups limit CPU and memory. All its traffic meets eBPF policy in the kernel: lookups go to synthetic DNS, which answers only allowed names; connections to allowed names go to the egress proxy, which checks host, program and request and injects real credentials from a store outside the sandbox on the way to authorized services. Everything else is denied. gr8s holds the policy, credentials and flow telemetry.">
 </p>
