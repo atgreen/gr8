@@ -1,0 +1,132 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Anthony Green
+# SPDX-License-Identifier: Apache-2.0
+#
+# Install gr8, and the gr8s it runs on, from a GitHub release:
+#
+#   curl -fsSL https://raw.githubusercontent.com/atgreen/gr8/main/install.sh | sh
+#
+# It downloads the release's gr8 and gr8s packages for this machine (RPM or DEB),
+# checks them against the release's SHA256SUMS and installs them with the system's
+# package manager. gr8's first run starts gr8s. GR8_VERSION=v0.1.1 picks a release;
+# the default is the newest, pre-releases included.
+set -eu
+
+repository=atgreen/gr8
+version=${GR8_VERSION:-}
+
+say() { printf 'gr8 install: %s\n' "$*" >&2; }
+fail() { say "$*"; exit 1; }
+
+# Root for the install only, through sudo when we aren't.
+if [ "$(id -u)" -eq 0 ]; then
+  as_root=
+elif command -v sudo >/dev/null 2>&1; then
+  as_root=sudo
+else
+  fail "run as root, or install sudo"
+fi
+
+if command -v curl >/dev/null 2>&1; then
+  fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
+  fetch_text() { curl -fsSL --retry 3 "$1"; }
+elif command -v wget >/dev/null 2>&1; then
+  fetch() { wget -q -O "$2" "$1"; }
+  fetch_text() { wget -q -O - "$1"; }
+else
+  fail "needs curl or wget"
+fi
+
+[ "$(uname -s)" = Linux ] || fail "gr8 runs on Linux only"
+
+# The kernel gr8s's dataplane and gr8's sandbox need: TCX eBPF (6.6) and Landlock.
+release=$(uname -r)
+major=${release%%.*}
+minor=${release#*.}
+minor=${minor%%[!0-9]*}
+if [ "$major" -lt 6 ] || { [ "$major" -eq 6 ] && [ "$minor" -lt 6 ]; }; then
+  fail "Linux $release is too old: gr8 needs 6.6 or later"
+fi
+if [ -r /sys/kernel/security/lsm ] && ! grep -q landlock /sys/kernel/security/lsm; then
+  fail "Landlock isn't enabled in this kernel (/sys/kernel/security/lsm); gr8 won't run commands unconfined"
+fi
+
+# What a clean install of gr8s can't share the machine with.
+if [ -x /usr/local/bin/gr8s ]; then
+  fail "/usr/local/bin/gr8s from gr8s's install.sh is here; remove it with gr8s-uninstall.sh first"
+fi
+for other in k3s k0s rke2-server rke2-agent microk8s.daemon-kubelite kubelet; do
+  if systemctl is-active --quiet "$other" 2>/dev/null; then
+    fail "$other is running: gr8s can't run beside another Kubernetes on this machine"
+  fi
+done
+
+case $(uname -m) in
+  x86_64 | amd64) rpm_arch=x86_64 deb_arch=amd64 ;;
+  aarch64 | arm64) rpm_arch=aarch64 deb_arch=arm64 ;;
+  *) fail "no gr8 packages for $(uname -m)" ;;
+esac
+
+if command -v dnf >/dev/null 2>&1; then
+  format=rpm install="dnf install -y"
+elif command -v yum >/dev/null 2>&1; then
+  format=rpm install="yum install -y"
+elif command -v zypper >/dev/null 2>&1; then
+  format=rpm install="zypper --non-interactive install --allow-unsigned-rpm"
+elif command -v apt-get >/dev/null 2>&1; then
+  format=deb install="apt-get install -y"
+else
+  fail "needs dnf, yum, zypper or apt-get"
+fi
+
+if [ -z "$version" ]; then
+  # The newest release, pre-releases included, as /releases/latest would skip them.
+  version=$(fetch_text "https://api.github.com/repos/$repository/releases?per_page=1" |
+    sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  [ -n "$version" ] || fail "couldn't find gr8's newest release on GitHub"
+fi
+case $version in
+  v[0-9]*) ;;
+  *) fail "GR8_VERSION must be a release tag such as v0.1.1, not $version" ;;
+esac
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT INT TERM
+base="https://github.com/$repository/releases/download/$version"
+
+say "installing gr8 $version ($format, $(uname -m))"
+fetch "$base/SHA256SUMS" "$work/SHA256SUMS" || fail "couldn't download $base/SHA256SUMS"
+
+# The release names its packages; take gr8's and gr8s's for this format and machine.
+if [ "$format" = rpm ]; then
+  pattern="\\.$rpm_arch\\.rpm\$"
+else
+  pattern="_$deb_arch\\.deb\$"
+fi
+packages=$(awk '{print $2}' "$work/SHA256SUMS" | sed 's/^\*//' | grep -E "^gr8s?[-_].*$pattern" || true)
+for name in gr8 gr8s; do
+  printf '%s\n' "$packages" | grep -Eq "^${name}[-_][0-9]" || fail "$version has no $name $format package for $(uname -m)"
+done
+
+for package in $packages; do
+  fetch "$base/$package" "$work/$package" || fail "couldn't download $package"
+done
+(
+  cd "$work"
+  for package in $packages; do
+    grep -E "^[0-9a-f]{64}[[:space:]]+\\*?$package\$" SHA256SUMS
+  done | sha256sum -c --quiet -
+) || fail "a package doesn't match $version's SHA256SUMS"
+
+files=
+for package in $packages; do files="$files $work/$package"; done
+if [ "$format" = deb ]; then
+  # A fresh system's package lists are empty, and gr8s's dependencies come from them.
+  $as_root apt-get update
+fi
+# shellcheck disable=SC2086 # the package manager's words, and the package paths
+$as_root $install $files
+
+say "gr8 $version is installed. Start a sandboxed agent in your project:"
+say "  cd ~/my-project && gr8 claude"
+say "Its first run sets up gr8s on this machine, asking for your password if needed."

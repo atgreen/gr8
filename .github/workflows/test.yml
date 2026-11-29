@@ -60,3 +60,22 @@ jobs:
           dpkg-deb --field build/release/gr8_0.0.0-1_amd64.deb Depends | grep -xF "gr8s (>= $gr8s)" >/dev/null
           rpm -qpR build/release/gr8-0.0.0-1.x86_64.rpm 2>/dev/null | grep -xF "gr8s >= $gr8s" >/dev/null
           test "$(build/release/gr8-linux-amd64 --version)" = v0.0.0
+
+  install-script:
+    name: install.sh
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint
+        run: shellcheck install.sh
+      - name: Install the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The newest release, named here with the token: the runners share an
+          # address, and the script's own lookup is unauthenticated.
+          GR8_VERSION=$(gh release list -R atgreen/gr8 --limit 1 --json tagName --jq '.[0].tagName')
+          export GR8_VERSION
+          sh install.sh
+          dpkg -s gr8 gr8s >/dev/null
+          gr8s version

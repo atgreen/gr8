@@ -96,8 +96,20 @@ it, takes about 2 seconds.
 
 gr8 runs on Linux 6.6 or later, with Landlock and TCX eBPF support.
 
-Download the packages for your architecture from the [latest release](https://github.com/atgreen/gr8/releases).
-Each release carries the gr8s packages it needs.
+Install gr8 and the gr8s it runs on, on an RPM- or DEB-based distribution:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/atgreen/gr8/main/install.sh | sh
+```
+
+The script installs the newest [release](https://github.com/atgreen/gr8/releases)'s
+gr8 and gr8s packages for your machine, after checking them against the release's
+`SHA256SUMS`, with dnf, yum, zypper or apt. Set `GR8_VERSION=v0.1.1` to pick a
+release. It stops on a kernel without Landlock or older than 6.6, and on a machine
+already running another Kubernetes, such as k3s.
+
+Or download the packages for your architecture from the release yourself. Each
+release carries the gr8s packages it needs.
 
 Fedora and RPM-based distributions:
 
