@@ -584,6 +584,9 @@ spec:
       paths: [/usr/bin/gh, /usr/bin/git]
   desktop: {audio: false}                  # display, audio and gpu default to on
   resources: {cpu: "4", memory: 8Gi}
+  run:                                     # on the host, as you: see below
+    before: git fetch --quiet
+    after: notify-send "gr8: $GR8_COMMAND exited $GR8_EXIT"
 ```
 
 gr8 turns it into resources for the one run, scoped to its Pod by the
@@ -601,6 +604,27 @@ agent it confines. gr8 shows such a policy and asks before using it, records you
 approval by its content, and asks again, showing what changed, whenever it differs.
 Without a terminal to ask on, gr8 refuses it. Policies in `~/.config/gr8/policies`,
 which the sandbox can't write, are used as they are.
+
+### Scripts around a run
+
+`run.before` and `run.after` are shell scripts that run on your machine, as you
+and outside the sandbox, in the directory you started gr8 in. They are for what
+the sandbox can't or shouldn't do itself: start a service on the host, set up a
+worktree, fetch something with your own credentials, or tell you the run ended.
+
+- `before` runs once the sandbox is ready, just before the command. If it fails,
+  the command doesn't run, and gr8 exits 126.
+- `after` runs when the command exits, whatever its status. It doesn't run when the
+  command never started, or while it goes on in a session you left; a failing
+  `after` is reported and doesn't change gr8's exit status.
+- Both get your environment, plus `GR8_COMMAND` (the command's name), `GR8_RUN`
+  (its Pod) and `GR8_DIR`; `after` also gets `GR8_EXIT`. Their output goes to your
+  terminal, and their input is empty.
+
+The scripts are written in the policy, not named by path, so approving a project's
+`.gr8/` policy approves their exact text, and gr8 says when a policy it asks about
+has them. A script that runs a file from the working directory, which the
+sandbox can write, runs whatever the command left there.
 
 ## SandboxProfiles
 

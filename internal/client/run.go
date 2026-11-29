@@ -327,6 +327,12 @@ func Run(options Options) (int, error) {
 		options.Placeholders = append(options.Placeholders, "KUBECONFIG="+path)
 	}
 	protectedBefore := protectedPresent(cwd)
+	facts := RunFacts{Command: filepath.Base(options.Command[0]), Run: pod.Name, Dir: cwd}
+	if policy != nil && policy.Spec.Run.Before != "" {
+		if failed, err := runScript(ctx, policy.Spec.Run.Before, facts, false); err != nil || failed != 0 {
+			return 0, fmt.Errorf("the policy's run.before script failed (%s), so %s didn't run", scriptFailure(failed, err), facts.Command)
+		}
+	}
 	argv := append([]string{HostRoot + launcher, sandbox.Internal, "launch", "--cwd", cwd, "--home", home},
 		launchFlags(options)...)
 	clusterNamespace := ""
@@ -355,6 +361,13 @@ func Run(options Options) (int, error) {
 		ask = TerminalAsk(gate.After(), os.Stderr)
 	case term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())):
 		ask = TerminalAsk(os.Stdin, os.Stderr)
+	}
+	// After runs only for a command that ran: one that couldn't start has no status.
+	if policy != nil && policy.Spec.Run.After != "" && err == nil {
+		facts.Exit = status
+		if failed, err := runScript(ctx, policy.Spec.Run.After, facts, true); err != nil || failed != 0 {
+			fmt.Fprintf(os.Stderr, "gr8: the policy's run.after script failed (%s)\n", scriptFailure(failed, err))
+		}
 	}
 	for _, name := range protectedMade(cwd, protectedBefore) {
 		fmt.Fprintf(os.Stderr, "gr8: %s made %s, which can run commands later, outside the sandbox: check it before you trust it\n",
