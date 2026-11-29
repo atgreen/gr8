@@ -96,7 +96,7 @@ it, takes about 2 seconds.
 
 gr8 runs on Linux 6.6 or later, with Landlock and TCX eBPF support.
 
-Download the packages for your architecture from the [latest release](https://github.com/atgreen/gr8/releases/latest).
+Download the packages for your architecture from the [latest release](https://github.com/atgreen/gr8/releases).
 Each release carries the gr8s packages it needs.
 
 Fedora and RPM-based distributions:

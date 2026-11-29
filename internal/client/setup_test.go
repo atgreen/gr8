@@ -217,3 +217,45 @@ func TestStartServerOnlyOnAMachineThatIsNoNodeYet(t *testing.T) {
 		}
 	}
 }
+
+func TestAFailedStartSaysWhyFromTheServicesJournals(t *testing.T) {
+	// podster-ytg3: on a fresh VM gr8 said only "exit status 1"; the reasons were in
+	// the journals. These are the two from the v0.1.0 walkthrough, as journalctl -o cat
+	// prints them.
+	journals := map[string][]string{
+		"gr8s-kms": {
+			"Starting gr8s-kms.service - gr8s KMS v2 plugin: the key that protects gr8s Secrets at rest...",
+			"gr8s-kms.service: Failed to set up special execution directory in /var/lib: Permission denied",
+			"gr8s-kms.service: Failed at step STATE_DIRECTORY spawning /usr/bin/systemd-creds: Permission denied",
+			"gr8s-kms.service: Control process exited, code=exited, status=238/STATE_DIRECTORY",
+			"gr8s-kms.service: Failed with result 'exit-code'.",
+			"Failed to start gr8s-kms.service - gr8s KMS v2 plugin: the key that protects gr8s Secrets at rest.",
+		},
+		"gr8s-server": {
+			"   gr8s v1.37.2-gr8s.10 · a self-contained, Kubernetes-compatible cluster",
+			"gr8s: this host routes through 169.254.1.1, so the node gateway is 169.254.2.1 (set --node-gateway on every node of this cluster the same way)",
+			"gr8s: Pod pool 10.80.0.0/12 overlaps host route 10.80.32.11/32 in table 255 (interface enp1s0); 'gr8s doctor --fix' removes stale gr8s-owned interfaces",
+			"gr8s-server.service: Main process exited, code=exited, status=2/INVALIDARGUMENT",
+			"Failed to start gr8s-server.service - gr8s Kubernetes server.",
+		},
+	}
+	why := startFailure(func(unit string) []string { return journals[unit] })
+	for _, want := range []string{
+		"gr8s-kms.service: Failed to set up special execution directory in /var/lib: Permission denied",
+		"gr8s: Pod pool 10.80.0.0/12 overlaps host route 10.80.32.11/32",
+		"journalctl -u gr8s-server -u gr8s-kms",
+	} {
+		if !strings.Contains(why, want) {
+			t.Errorf("the explanation lacks %q:\n%s", want, why)
+		}
+	}
+	for _, noise := range []string{"Failed with result", "Failed to start gr8s", "node gateway", "self-contained"} {
+		if strings.Contains(why, noise) {
+			t.Errorf("the explanation repeats %q:\n%s", noise, why)
+		}
+	}
+	// Nothing to go on: it still says where to look.
+	if why := startFailure(func(string) []string { return nil }); !strings.Contains(why, "journalctl -u gr8s-server") {
+		t.Errorf("empty journals: %q", why)
+	}
+}

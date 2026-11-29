@@ -76,7 +76,9 @@ func TestAQuestionTakesTheUsersKeysAndHoldsTheCommandsOutput(t *testing.T) {
 	}
 	// Cursor saved, bottom row, question; then the row cleared, cursor back, and the
 	// held output after.
-	want := "\x1b7\x1b[24;1H\x1b[2K\x1b[1mgr8:\x1b[0m claude wants pypi.org. [o/a/n]?\x1b[24;1H\x1b[2K\x1b8output while asking"
+	question := "gr8: claude wants pypi.org. [o/a/n]?"
+	want := "\x1b7\x1b[24;1H\x1b[2K" + questionStyle + question + strings.Repeat(" ", 79-len(question)) + "\x1b[0m" +
+		"\x1b[24;1H\x1b[2K\x1b8" + titlePop + "output while asking"
 	if !strings.HasSuffix(text, want) {
 		t.Errorf("screen = %q\nwant it to end %q", text, want)
 	}
@@ -173,7 +175,7 @@ func TestAQuestionFitsOneRowAndAlwaysShowsItsAnswers(t *testing.T) {
 		go func() { gate.answered <- 'n' }()
 		gate.Ask("claude wants raw.githubusercontent.com, which its policy doesn't allow.", " Allow [o]nce, [a]lways, [n]o?", "oan", 'n')
 		text := screen.String()
-		start := strings.Index(text, "gr8:")
+		start := strings.Index(text, questionStyle+"gr8:") + len(questionStyle)
 		end := strings.Index(text[start:], "?")
 		line := strings.ReplaceAll(text[start:start+end+1], "\x1b[0m", "")
 		if len(line) > width-1 {
@@ -207,4 +209,39 @@ func TestKeysTypedAfterAStreamBreaksGoToTheNextOne(t *testing.T) {
 		t.Errorf("the next stream got %q, %v; the ^C was lost", buffer[:n], err)
 	}
 	typing.Close()
+}
+
+func TestAQuestionIsHardToMiss(t *testing.T) {
+	// A question on the bottom row under a full-screen program went unnoticed in the
+	// v0.1.0 walkthrough: it now fills its row in colour, rings the bell, and names
+	// itself in the window title, which is put back after.
+	keys, typing := io.Pipe()
+	screen := &safeBuffer{}
+	gate := newTerminalGate(keys, screen, func() (int, int) { return 80, 24 }, nil)
+	go func() {
+		buffer := make([]byte, 64)
+		for {
+			if _, err := gate.Read(buffer); err != nil {
+				return
+			}
+		}
+	}()
+	answers := make(chan byte)
+	go func() { answers <- gate.Ask("curl wants example.com\x1b]0;evil\a.", " [o/a/n]?", "oan", 'n') }()
+	time.Sleep(150 * time.Millisecond)
+	asking := screen.String()
+	_, _ = typing.Write([]byte("o"))
+	<-answers
+	text := screen.String()
+	for _, part := range []string{titlePush, "\x1b]0;gr8: curl wants example.com]0;evil. Answer in the terminal.\x1b\\", "\a", questionStyle} {
+		if !strings.Contains(asking, part) {
+			t.Errorf("while asking, the screen lacks %q:\n%q", part, asking)
+		}
+	}
+	if strings.Contains(asking, titlePop) {
+		t.Error("the title was put back before the answer")
+	}
+	if !strings.HasSuffix(text, titlePop) {
+		t.Errorf("the title wasn't put back: %q", text)
+	}
 }

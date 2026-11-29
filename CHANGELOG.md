@@ -7,6 +7,16 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Changed
+
+- A question gr8 asks while a command runs is hard to miss: its row is black on
+  yellow, the terminal's bell rings, and the window title names it until you answer,
+  then goes back to what it was.
+- When gr8s-server doesn't start on gr8's first run, gr8 says why, from the
+  journals of gr8s-server and gr8s-kms, rather than only "exit status 1".
+- The README's install link goes to the releases page, which lists pre-releases;
+  "latest" skipped them.
+
 ## [v0.1.0] — 2026-11-29
 
 ### Added

@@ -46,6 +46,7 @@ type terminalGate struct {
 	mutex    sync.Mutex
 	keys     string // the answers the open question takes; "" when none is open
 	holding  bool
+	titled   bool // the question set the window title, which release puts back
 	answered chan byte
 	held     bytes.Buffer
 	written  time.Time // when the command last wrote
@@ -182,9 +183,20 @@ func (gate *terminalGate) Write(p []byte) (int, error) {
 	return gate.out.Write(p)
 }
 
+// A question is easy to miss on the bottom row under a full-screen program, so it
+// fills its row in black on yellow, rings the bell (which marks a background tab or
+// window), and names itself in the window title. The title stack (push, then pop)
+// puts the user's own title back after.
+const (
+	questionStyle = "\x1b[1;30;43m"
+	titlePush     = "\x1b[22;0t"
+	titlePop      = "\x1b[23;0t"
+)
+
 // hold waits for the command's output to pause, then holds it, and draws text on the
-// bottom row. Called with gate.asking held; release undoes it.
-func (gate *terminalGate) hold(text string) {
+// bottom row, after before, which may set the title or ring the bell. Called with
+// gate.asking held; release undoes it.
+func (gate *terminalGate) hold(text string, before ...string) {
 	for deadline := time.Now().Add(quietLimit); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		gate.mutex.Lock()
 		idle := time.Since(gate.written) >= quiet
@@ -199,7 +211,8 @@ func (gate *terminalGate) hold(text string) {
 	gate.mutex.Lock()
 	defer gate.mutex.Unlock()
 	gate.holding = true
-	fmt.Fprint(gate.out, "\x1b7"+gate.bottomRow()+text)
+	gate.titled = len(before) > 0
+	fmt.Fprint(gate.out, strings.Join(before, "")+"\x1b7"+gate.bottomRow()+text)
 }
 
 // release clears the bottom row, puts the cursor back, lets the held output through and
@@ -207,6 +220,10 @@ func (gate *terminalGate) hold(text string) {
 func (gate *terminalGate) release() {
 	gate.mutex.Lock()
 	fmt.Fprint(gate.out, gate.bottomRow()+"\x1b8")
+	if gate.titled {
+		fmt.Fprint(gate.out, titlePop)
+		gate.titled = false
+	}
 	_, _ = gate.out.Write(gate.held.Bytes())
 	gate.held.Reset()
 	gate.holding = false
@@ -261,7 +278,12 @@ func (gate *terminalGate) Ask(question, answers, keys string, fallback byte) byt
 		// Too narrow for the choices in words: their keys alone.
 		answers = " [" + strings.Join(strings.Split(keys, ""), "/") + "]?"
 	}
-	gate.hold("\x1b[1mgr8:\x1b[0m " + gate.fit(question, answers))
+	row := "gr8: " + gate.fit(question, answers)
+	if width, _ := gate.size(); width > 0 && len(row) < width-1 {
+		row += strings.Repeat(" ", width-1-len(row))
+	}
+	gate.hold(questionStyle+row+"\x1b[0m",
+		titlePush, "\x1b]0;gr8: "+titleText(question)+" Answer in the terminal.\x1b\\", "\a")
 	gate.mutex.Lock()
 	gate.keys = keys
 	gate.mutex.Unlock()
@@ -398,4 +420,15 @@ func ParsePending(line []byte, pod string) (string, bool) {
 		return "", false
 	}
 	return strings.ToLower(flow.L7.Host), true
+}
+
+// titleText is text as it can go in a window title: without control characters,
+// which could end the title's escape sequence and start another.
+func titleText(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return -1
+		}
+		return r
+	}, text)
 }

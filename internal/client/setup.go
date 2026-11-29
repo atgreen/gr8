@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -194,13 +195,13 @@ func Setup(home string) error {
 			command := exec.Command("sudo", arguments...)
 			command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stderr, os.Stderr
 			if err := command.Run(); err != nil {
-				return fmt.Errorf("sudo systemctl enable --now gr8s-server: %w", err)
+				return fmt.Errorf("gr8s-server didn't start (sudo systemctl enable --now gr8s-server: %w):%s", err, startFailure(serviceJournal))
 			}
 		} else {
 			fmt.Fprintln(os.Stderr, "gr8: waiting for gr8s-server, which is starting")
 		}
 		if err := waitFor(4*time.Minute, func() bool { return ServerRunning(socket) }); err != nil {
-			return errors.New("gr8s-server did not start; see journalctl -u gr8s-server")
+			return fmt.Errorf("gr8s-server didn't start within 4 minutes:%s", startFailure(serviceJournal))
 		}
 	}
 	kubeconfig, err := AskForKubeconfig(socket)
@@ -286,3 +287,46 @@ func nodeReady(node *corev1.Node) bool {
 // SetupRBAC is what gr8 setup grants USER: what gr8 calls, and nothing more. Pods,
 // their exec, Secrets and SecurityProfiles in NAMESPACE, the user's own; reading
 // Nodes, and NAMESPACE itself; and the cluster-scoped SandboxProfiles and
+
+// serviceJournal is the end of unit's journal, its messages alone, as far as the
+// user can read it: with sudo's cached credentials, which starting it just used, or
+// as themselves (wheel and adm can read it on most distributions).
+func serviceJournal(unit string) []string {
+	arguments := []string{"journalctl", "--unit", unit, "--boot", "--lines", "60", "--output", "cat", "--no-pager"}
+	out, err := exec.Command("sudo", append([]string{"-n"}, arguments...)...).Output()
+	if err != nil {
+		out, _ = exec.Command(arguments[0], arguments[1:]...).Output()
+	}
+	return strings.Split(strings.TrimSpace(string(out)), "\n")
+}
+
+// startFailure says why gr8s-server didn't start, from what journal returns for it
+// and for gr8s-kms, which it needs (podster-ytg3): each program's last message of
+// its own, and the step systemd failed at, if it failed at one. systemd's own
+// summaries ("Failed with result", "Failed to start") say nothing more.
+func startFailure(journal func(unit string) []string) string {
+	var why []string
+	for _, unit := range []string{"gr8s-kms", "gr8s-server"} {
+		var own, steps []string
+		for _, line := range journal(unit) {
+			switch {
+			case strings.HasPrefix(line, "gr8s:") || strings.HasPrefix(line, "gr8s-kms:"):
+				own = append(own[:0], line)
+			case strings.Contains(line, ": Failed to set up") || strings.Contains(line, ": Failed at step"):
+				if !slices.Contains(steps, line) {
+					steps = append(steps, line)
+				}
+			}
+		}
+		if len(steps) > 2 {
+			steps = steps[len(steps)-2:]
+		}
+		why = append(why, steps...)
+		why = append(why, own...)
+	}
+	text := ""
+	for _, line := range why {
+		text += "\n  " + line
+	}
+	return text + "\nmore: journalctl -u gr8s-server -u gr8s-kms"
+}
