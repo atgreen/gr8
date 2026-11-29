@@ -356,3 +356,16 @@ func TestAgentsAreToldTheyreSandboxed(t *testing.T) {
 		}
 	}
 }
+
+func TestARunWithItsOwnProfileSaysSo(t *testing.T) {
+	plain := NewPod(PodRequest{Namespace: "gr8", Command: "sh"}, "abcde")
+	if _, ok := plain.Labels[LabelRunProfile]; ok {
+		t.Error("a run without a profile of its own is labelled to expect one")
+	}
+	pod := NewPod(PodRequest{Namespace: "gr8", Command: "sh", RunProfile: true}, "abcde")
+	// The node waits for the profile named as the Pod, which RunSandboxProfile makes.
+	profile := RunSandboxProfile("gr8", pod.Name, "sh", map[string]any{})
+	if got := pod.Labels[LabelRunProfile]; got != profile["metadata"].(map[string]any)["name"] {
+		t.Errorf("the Pod expects profile %q, but the run's is %v", got, profile["metadata"])
+	}
+}

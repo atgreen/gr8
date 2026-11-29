@@ -172,15 +172,16 @@ func Run(options Options) (int, error) {
 	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) &&
 		term.IsTerminal(int(os.Stderr.Fd()))
 	pod := NewPod(PodRequest{
-		Namespace: options.Namespace,
-		Node:      node,
-		Image:     options.Image,
-		Launcher:  launcher,
-		Command:   filepath.Base(options.Command[0]),
-		Identity:  identity,
-		GPU:       !options.NoGPU && offersGPU(nodeObject),
-		Ask:       interactive,
-		Resources: resources,
+		Namespace:  options.Namespace,
+		Node:       node,
+		Image:      options.Image,
+		Launcher:   launcher,
+		Command:    filepath.Base(options.Command[0]),
+		Identity:   identity,
+		GPU:        !options.NoGPU && offersGPU(nodeObject),
+		Ask:        interactive,
+		Resources:  resources,
+		RunProfile: policy != nil && policy.Spec.egressJSON() != nil,
 	}, randomSuffix())
 	// The policy goes first, so the command never starts without it.
 	if len(options.Allow) > 0 {
