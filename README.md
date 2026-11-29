@@ -15,69 +15,6 @@ Keep your terminal, your tools, your source code, your desktop and your GPU. No 
 
 Your agent runs locally. Its permissions are not yours.
 
-## A sandbox that is also a Pod
-
-gr8 does not enforce its controls on its own. It leans on
-[gr8s](https://github.com/atgreen/gr8s), a Kubernetes-compatible cluster in one
-binary, which gr8 installs and starts on your machine. Each `gr8` run asks
-gr8s's node on this machine for a Pod, and the agent runs in that Pod.
-
-The Pod is not a container in the usual sense. It has no image of yours, no copy
-of your project and no separate root filesystem. The agent runs as ordinary
-processes on your own filesystem, with your programs and libraries, and your
-terminal, desktop and GPU. What makes it a Pod is everything around those
-processes: its own network namespace and address, a cgroup, and Landlock rules
-that limit what files it can see.
-
-You never need to touch gr8s or `kubectl` to use gr8. But because the sandbox
-is a Pod, it gets what the Kubernetes ecosystem already gives any workload,
-instead of a second set of tools built just for agents:
-
-- **Telemetry where you already look.** Every DNS answer, connection verdict
-  and HTTP request is a flow event. gr8s can ship them as OpenTelemetry log
-  records over OTLP, to a Collector, Loki or your vendor, using the standard
-  `OTEL_*` variables. Each record names the Pod, the verdict and the policies
-  that decided it.
-- **Rules a user can't loosen.** An administrator's ClusterNetworkPolicy, at a
-  higher priority than the ones gr8 makes for a run, holds whatever the run asks
-  for. ResourceQuota, LimitRange and CEL admission policies work as they do on
-  any cluster.
-- **Many users, one machine.** Each user gets a namespace of their own and only
-  the access gr8 needs in it. gr8s learns who you are from the kernel, not from
-  anything you send, and one user can't read another's credentials or widen
-  another's runs.
-- **Credentials as Secrets.** Real tokens live in the cluster, encrypted at rest
-  by default on a new install, and the sandbox holds only stand-ins. Any Secret
-  will do, so External Secrets Operator can keep them in Vault, AWS Secrets
-  Manager or 1Password, and gr8 never reads your machine for them.
-- **Policy as objects.** What the agent can reach is a ClusterNetworkPolicy,
-  enforced by gr8s's eBPF dataplane in the kernel. Review it in a pull request,
-  apply it with `kubectl`, and select a command, a user or a single run by label.
-- **A namespace for the agent.** Each run gets a namespace of its own, deleted
-  when the run ends. The agent's `kubectl` can run Pods there, such as a
-  database for its tests. They run as you, under the run's network limits and
-  its share of CPU and memory, and the agent can reach nothing else on the
-  cluster.
-- **The same policy on a laptop and a cluster.** gr8 can run a command on a gr8s
-  cluster you already have, under the objects you wrote for your own machine.
-  gr8s passes all 462 cases of the upstream Kubernetes v1.37
-  `certified-conformance` selection
-  ([results](https://github.com/atgreen/gr8s/blob/main/docs/CONFORMANCE.md)).
-- **The usual tools.** `kubectl get pods` lists your sandboxes, `kubectl top`
-  shows their CPU and memory, and the gr8s dashboard draws each sandbox and its
-  network flows live.
-
-### A whole cluster for a sandbox?
-
-gr8s is one process (plus containerd) that idles at about 470 MB resident, and
-a `gr8` run takes about 2.5 seconds from start to exit, measured on a 4-vCPU test
-VM. It runs whether or not a sandbox is open, so the second run costs no more
-than the first.
-
-<p align="center">
-  <img src="docs/architecture.svg" width="100%" alt="On your Linux machine, the agent runs as native processes in a gr8 sandbox inside a Pod network namespace. Landlock limits its files to the project, a private home and read-only tools; cgroups limit CPU and memory. All its traffic meets eBPF policy in the kernel: lookups go to synthetic DNS, which answers only allowed names; connections to allowed names go to the egress proxy, which checks host, program and request and injects real credentials from a store outside the sandbox on the way to authorized services. Everything else is denied. gr8s holds the policy, credentials and flow telemetry.">
-</p>
-
 ## Why gr8?
 
 AI coding agents execute commands, install software, modify files and communicate with external services. Giving them unrestricted access to your machine means trusting every instruction they encounter, every dependency they install and every tool they invoke.
@@ -102,6 +39,59 @@ agent that can reach an authorized service, such as a repository it can push to 
 a model API, can still disclose what it can read through that service. Narrow each
 service to the programs, paths and methods that need it, and hide what the agent
 doesn't need to see.
+
+## A sandbox that is also a Pod
+
+gr8 does not enforce its controls on its own. It leans on
+[gr8s](https://github.com/atgreen/gr8s), a Kubernetes-compatible cluster in one
+binary, which gr8 installs and starts on your machine. Each `gr8` run asks
+gr8s's node on this machine for a Pod, and the agent runs in that Pod.
+
+The Pod is not a container in the usual sense. It has no image of yours, no copy
+of your project and no separate root filesystem. The agent runs as ordinary
+processes on your own filesystem, with your programs and libraries, and your
+terminal, desktop and GPU. What makes it a Pod is everything around those
+processes: its own network namespace and address, a cgroup, and Landlock rules
+that limit what files it can see.
+
+You never need to touch gr8s or `kubectl` to use gr8. But because the sandbox
+is a Pod, it gets what the Kubernetes ecosystem already gives any workload,
+instead of a second set of tools built just for agents:
+
+- **Policy as objects.** What the agent can reach is a ClusterNetworkPolicy,
+  enforced by gr8s's eBPF dataplane in the kernel. Review it in a pull request,
+  apply it with `kubectl`, and select a command, a user or a single run by label.
+- **Rules a user can't loosen.** gr8 writes a run's policies at Admin-tier
+  priority 10, and gr8s refuses a gr8 user's policy at a lower number. An
+  administrator's ClusterNetworkPolicy below 10 therefore holds whatever a run
+  asks for. ResourceQuota, LimitRange and CEL admission policies work as they do
+  on any cluster.
+- **Credentials as Secrets.** Real tokens live in the cluster, encrypted at rest
+  by default on a new install, and the sandbox holds only stand-ins. A
+  SecurityProfile can name any Secret, including one a secrets operator syncs
+  from a vault, and gr8 never reads your machine for them.
+- **A namespace for the agent.** Each run gets a namespace of its own, deleted
+  when the run ends. The agent's `kubectl` can run Pods there, such as a
+  database for its tests. They run as you, under the run's network limits and
+  its share of CPU and memory, and the agent can reach nothing else on the
+  cluster.
+- **Telemetry where you already look.** Every DNS answer, connection verdict
+  and HTTP request is a flow event, on the gr8s dashboard live or shipped as
+  OpenTelemetry log records over OTLP to a Collector, Loki or your vendor.
+
+[docs/gr8.md](docs/gr8.md) covers the rest: many users on one machine, running on
+a gr8s cluster you already have, and the `kubectl` commands that work on a run.
+
+### A whole cluster for a sandbox?
+
+gr8s is one process, plus containerd, that idles at about 470 MB resident. That
+cost is paid once per machine, not once per sandbox: gr8s keeps running between
+runs, and a run of `gr8 true`, which starts a sandbox, runs nothing and removes
+it, takes about 2 seconds.
+
+<p align="center">
+  <img src="docs/architecture.svg" width="100%" alt="On your Linux machine, the agent runs as native processes in a gr8 sandbox inside a Pod network namespace. Landlock limits its files to the project, a private home and read-only tools; cgroups limit CPU and memory. All its traffic meets eBPF policy in the kernel: lookups go to synthetic DNS, which answers only allowed names; connections to allowed names go to the egress proxy, which checks host, program and request and injects real credentials from a store outside the sandbox on the way to authorized services. Everything else is denied. gr8s holds the policy, credentials and flow telemetry.">
+</p>
 
 ## Get started
 
@@ -233,7 +223,9 @@ gr8s dashboard --kubeconfig ~/.config/gr8/kubeconfig
 
 The gr8s dashboard draws each sandbox and every site it talks to as a live map.
 Select a connection to see the policy rule that allowed it, or why it was
-refused. Nothing to install: the dashboard is part of gr8s.
+refused. Nothing to install: the dashboard is part of gr8s. It reads the node's flow
+events, which a gr8 user's grant includes; a grant from before it did is renewed
+by `gr8 --setup`.
 
 ### Send it to your observability stack
 
