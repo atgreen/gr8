@@ -9,6 +9,11 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Added
 
+- `install.sh` installs gr8 and gr8s from the newest release, or `GR8_VERSION`, on
+  an RPM- or DEB-based system:
+  `curl -fsSL https://raw.githubusercontent.com/atgreen/gr8/main/install.sh | sh`.
+  It checks the packages against the release's `SHA256SUMS`, and stops on a kernel
+  gr8 can't run on or beside another Kubernetes.
 - `gr8 codex` runs OpenAI's Codex CLI as `gr8 claude` runs Claude Code. It gets
   `~/.codex` for its state; `gr8 --login codex` moves its ChatGPT login into the
   cluster, so the sandbox holds stand-ins; and it is told about the sandbox and the
