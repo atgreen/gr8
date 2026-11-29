@@ -298,6 +298,15 @@ func Run(options Options) (int, error) {
 	options.ReadOnly = append(grant.ReadOnly, options.ReadOnly...)
 	options.ReadOnly = append(options.ReadOnly, CommandInHome(options.Command[0], home)...)
 	options.ReadWrite = append(grant.ReadWrite, options.ReadWrite...)
+	// The command's own configuration that runs commands later stays read-only inside
+	// its writable state; one it makes is told of at the end (podster-70q1).
+	homeProtect := homeProtected(options.Command[0], home, options.ReadWrite)
+	homeProtectedBefore := existing(homeProtect)
+	for _, path := range homeProtect {
+		if homeProtectedBefore[path] {
+			options.ReadOnly = append(options.ReadOnly, path)
+		}
+	}
 	for _, directory := range grant.Directories {
 		if err := os.MkdirAll(directory, 0o700); err != nil {
 			return 0, err
@@ -381,6 +390,12 @@ func Run(options Options) (int, error) {
 	for _, name := range protectedMade(cwd, protectedBefore) {
 		fmt.Fprintf(os.Stderr, "gr8: %s made %s, which can run commands later, outside the sandbox: check it before you trust it\n",
 			filepath.Base(options.Command[0]), name)
+	}
+	for _, path := range homeProtect {
+		if !homeProtectedBefore[path] && existing([]string{path})[path] {
+			fmt.Fprintf(os.Stderr, "gr8: %s made %s, which can run commands later, outside the sandbox: check it before you trust it\n",
+				filepath.Base(options.Command[0]), path)
+		}
 	}
 	refusals := refused.Stop()
 	record := RunRecord{Start: started, End: time.Now(), Dir: cwd, Command: options.Command, Exit: status,

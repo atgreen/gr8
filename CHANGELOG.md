@@ -16,6 +16,10 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Security
 
+- `claude` keeps writing its state in `~/.claude`, but `~/.claude/settings.json`,
+  `settings.local.json` and `plugins` are read-only in the sandbox: their hooks run
+  when you next start `claude` outside gr8, so a sandboxed run could plant code
+  there. One it makes is named when the run ends (podster-70q1).
 - gr8 asks about, counts and shows a host a run reached or was refused only when it
   is a host name or an address. The sandbox chooses the name, in a TLS server name, a
   Host header or a DNS query, and control characters in it could redraw the question
