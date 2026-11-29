@@ -41,6 +41,11 @@ workload:
   limits.
 - **Labels for scope.** Each run is labelled with its command, user and run name,
   so a policy can apply to one command, one user or one run.
+- **A namespace for the agent.** Each run gets a namespace of its own, deleted
+  when the run ends. The agent's `kubectl` can run Pods there, such as a
+  database for its tests. They run as you, under the run's network limits and
+  its share of CPU and memory, and the agent can reach nothing else on the
+  cluster.
 - **The usual tools.** `kubectl get pods` lists your sandboxes, and the
   gr8s dashboard shows each sandbox and its network flows live.
 

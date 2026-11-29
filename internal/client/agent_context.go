@@ -4,6 +4,7 @@
 package client
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,15 +22,28 @@ const sandboxContext = `You are running inside gr8, a sandbox on the user's own 
 - A server you start can't be reached from the user's browser unless gr8 was started with --publish PORT; if they need it, tell them so.
 - The user can put back every file change you make with gr8 --undo.`
 
+// clusterContext tells an agent about the run's own namespace (podster-1prn).
+const clusterContext = `
+- Kubernetes: this run has its own namespace, %[1]s, on the user's gr8s cluster, gone when the run ends. kubectl (with the KUBECONFIG already set) can run Pods, Deployments, Jobs and Services there for your own purposes, such as a database for tests; you can reach their Services from here as SERVICE.%[1]s.svc.cluster.local. Pods there have the same network limits you do, must run as non-root (Pod Security restricted), and share this run's CPU and memory. You can't see or change anything else on the cluster.`
+
+// agentContext is sandboxContext, with clusterContext when the run has a namespace.
+func agentContext(namespace string) string {
+	if namespace == "" {
+		return sandboxContext
+	}
+	return sandboxContext + fmt.Sprintf(clusterContext, namespace)
+}
+
 // agentContextFlags are the arguments that hand a known agent sandboxContext, by
 // the command's name.
 var agentContextFlags = map[string]func(context string) []string{
 	"claude": func(context string) []string { return []string{"--append-system-prompt", context} },
 }
 
-// WithAgentContext returns command with the agent told it's sandboxed, when gr8 knows
-// how to tell it and the user hasn't set that flag themselves.
-func WithAgentContext(command []string) []string {
+// WithAgentContext returns command with the agent told it's sandboxed, and about the
+// run's namespace when it has one, when gr8 knows how to tell it and the user hasn't
+// set that flag themselves.
+func WithAgentContext(command []string, namespace string) []string {
 	if len(command) == 0 {
 		return command
 	}
@@ -37,7 +51,7 @@ func WithAgentContext(command []string) []string {
 	if !ok {
 		return command
 	}
-	extra := flags(sandboxContext)
+	extra := flags(agentContext(namespace))
 	if slices.ContainsFunc(command[1:], func(argument string) bool {
 		return argument == extra[0] || strings.HasPrefix(argument, extra[0]+"=")
 	}) {

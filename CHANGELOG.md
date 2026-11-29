@@ -9,6 +9,12 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Added
 
+- Each run gets a namespace of its own on gr8s, deleted when it ends, where the
+  command's `kubectl` can run Pods: as you, under the run's network policy and its
+  share of CPU and memory, and nothing else on the cluster. The sandbox reaches the
+  API through the egress proxy, which injects the run's token; the sandbox holds a
+  stand-in. Needs gr8s with podster-1prn; `--no-cluster` turns it off.
+
 - gr8 has a repository and a release of its own. Its RPM and DEB install only
   `/usr/bin/gr8` and depend on the gr8s package, which no longer ships gr8.
 - `gr8 --version`.
