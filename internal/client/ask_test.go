@@ -245,3 +245,23 @@ func TestAQuestionIsHardToMiss(t *testing.T) {
 		t.Errorf("the title wasn't put back: %q", text)
 	}
 }
+
+func TestAHostThatCouldRedrawTheQuestionIsNeverAskedAbout(t *testing.T) {
+	// The sandbox names the host, in a TLS server name, a Host header or a DNS query
+	// (podster-g4nm.16): control characters there could rewrite the question.
+	for _, host := range []string{`evil.example\r\u001b[2Kpypi.org`, `pypi.org\u001b]0;x\u0007`, `a b.example`, `bad\nname`} {
+		line := `{"pod":"p","verdict":"PENDING","reason":"POLICY","l7":{"type":"egress","host":"` + host + `"}}`
+		if got, ok := ParsePending([]byte(line), "p"); ok {
+			t.Errorf("ParsePending(%s) = %q; want no question", line, got)
+		}
+		if got, ok := ParseRefusal([]byte(strings.Replace(line, "PENDING", "DROPPED", 1)), "p"); ok {
+			t.Errorf("ParseRefusal(%s) = %q; want nothing to show", line, got)
+		}
+	}
+	for _, host := range []string{"pypi.org", "203.0.113.7", "[2001:db8::1]"} {
+		line := `{"pod":"p","verdict":"PENDING","reason":"POLICY","l7":{"type":"egress","host":"` + host + `"}}`
+		if got, ok := ParsePending([]byte(line), "p"); !ok || got != host {
+			t.Errorf("ParsePending(%s) = %q, %v; want %q", line, got, ok, host)
+		}
+	}
+}

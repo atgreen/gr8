@@ -321,3 +321,12 @@ func TestWritingAPolicyFollowsNoLinkTheSandboxPlanted(t *testing.T) {
 		t.Error("a policy was written through a linked .gr8")
 	}
 }
+
+func TestAProgramsPathIsShownOnOneLineWithoutItsControlCharacters(t *testing.T) {
+	// The sandbox names its programs: a path may hold a newline or an escape (podster-g4nm.16).
+	line := `{"verdict":"DROPPED","l7":{"type":"egress","host":"github.com","rule":"github.com may be reached only by /usr/bin/git, not x","process":"/tmp/a\nb\u001b[2K"},"reason":"POLICY","pod":"p"}`
+	got, ok := ParseProgramRefusal([]byte(line), "p")
+	if !ok || got.Program != `/tmp/a\nb\u001b[2K` {
+		t.Errorf("ParseProgramRefusal = %+v, %v", got, ok)
+	}
+}
