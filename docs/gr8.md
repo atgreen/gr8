@@ -127,6 +127,7 @@ gr8 [flags] COMMAND [ARG...]
 | `--namespace NAME` | Namespace for the Pod (default: the kubeconfig's when it is `gr8` or `gr8-*`, else `gr8`). |
 | `--node NAME` | Node to run on (default: the one with this host's address). |
 | `--no-cluster` | Don't give the run a namespace of its own on gr8s. |
+| `--share-home` | Run even from your home directory or above it, letting the command write your real home; gr8's policies, `~/.ssh` and shell startup files stay read-only. |
 | `--kubeconfig FILE` | Kubeconfig (default: `$GR8_KUBECONFIG`, then `~/.config/gr8/kubeconfig`, then `$KUBECONFIG`, then `~/.kube/config`). |
 | `--setup` | Get your gr8 credential from this machine's gr8s node, starting it with sudo if it isn't running (see Setting up), then run COMMAND if given. |
 | `--keep` | Keep the Pod, and any `--allow` policy, after the command exits. |
@@ -200,10 +201,13 @@ the host:
 - **Files that run code later.** Some files in a writable directory run programs
   later, on the host, outside any sandbox: git's hooks and config (`core.hooksPath`,
   filters and `fsmonitor` name programs), husky's hooks, `.vscode` and `.idea`,
-  direnv's `.envrc`, and the agent configuration that starts MCP servers and hooks
-  (`.mcp.json`, `.claude/settings.json`). The command can read these but not change
-  them, in the working directory and in each writable grant, including a worktree's
-  shared git directory; `.git` and `.claude` can't be moved aside either. So git
+  direnv's `.envrc`, the agent configuration that starts MCP servers and hooks
+  (`.mcp.json`, `.claude/settings.json` and `settings.local.json`), and gr8's own
+  `.gr8` policies, whose scripts run on the host. The command can read these but not
+  change them, in the working directory and in each writable grant, including a
+  worktree's shared git directory and each submodule's repository under
+  `.git/modules`; `.git` and `.claude` can't be moved aside either, and a `.git`
+  that is a file, as in a worktree or submodule, is read-only too. So git
   commits, branches and checkouts work, but `git remote add` and `git push -u`,
   which write `.git/config`, fail. Only a file that exists can be kept read-only:
   one the command makes is named when the run ends, to check before you trust it.
@@ -218,6 +222,11 @@ the host:
   repository's shared git directory, where commits and refs go, and its `.beads`
   database, beside the main checkout. Neither is under the worktree, and without
   them git couldn't commit and `bd` would start an empty database in the worktree.
+  A submodule's repository, under the superproject's `.git/modules`, is granted the
+  same way. Since a command can write a `.git` file, gr8 grants what one names only
+  when it is that worktree's repository: one that links back to it, as git's
+  worktrees do, or whose `core.worktree` is it, as a submodule's is. It never
+  grants your home or a directory above it.
 - **Home.** `$HOME` is private: a fresh, writable tmpfs, discarded when the
   command exits. It holds what `--ro`, `--rw` and the command's SandboxProfile
   grant; git's configuration (`~/.gitconfig`, `~/.gitignore_global`,
@@ -244,9 +253,11 @@ the host:
   Caches it can fetch again (`~/.cache`, `~/.npm`, `~/.cargo/registry` and the
   like) aren't reported. A command installed in your home, such as Claude Code's installer puts
   at `~/.local/bin/claude`, is found: gr8 grants it, read-only, the directory it
-  is in and the one its link points to. Started in `$HOME` itself, or in a
-  directory holding it, the command gets no private home, since it may write
-  there anyway.
+  is in and the one its link points to. gr8 won't start in `$HOME` itself, or in
+  a directory holding it, since the command could write all of your home: run it
+  in a project directory. `--share-home` allows it anyway; the command then gets no
+  private home, but `~/.config/gr8`, `~/.ssh`, `~/.gnupg`, the shells' startup
+  files, `~/.config/systemd/user` and `~/.config/autostart` stay read-only.
 - **Environment.** `TERM`, `COLORTERM`, `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `PATH`,
   `HOME`, `USER`, `LOGNAME`, `SHELL`, `EDITOR`, `VISUAL`, `PAGER` and `NO_COLOR`
   pass through. Anything else, such as `SSH_AUTH_SOCK`, `*_TOKEN` or `AWS_*`,
@@ -604,6 +615,14 @@ agent it confines. gr8 shows such a policy and asks before using it, records you
 approval by its content, and asks again, showing what changed, whenever it differs.
 Without a terminal to ask on, gr8 refuses it. Policies in `~/.config/gr8/policies`,
 which the sandbox can't write, are used as they are.
+
+An existing `.gr8` is read-only to the command, so it can't change the policy it
+runs under; a `.gr8` it makes is named when the run ends, and asked about before
+the next run uses it. When you answer a prompt with "always" or "never", gr8 edits
+the policy you approved, not the file as it is then, and leaves it alone if it
+changed meanwhile. The prompt shows carriage returns, control characters and
+characters that reorder or hide text as escapes, such as `\r` and `\u202e`, so a
+policy can't show one thing and contain another, and it quotes run scripts whole.
 
 ### Scripts around a run
 

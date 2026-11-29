@@ -5,6 +5,7 @@ package client
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	yaml "go.yaml.in/yaml/v3"
+	"golang.org/x/sys/unix"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -428,8 +430,21 @@ func addToPolicy(hosts []string, file *PolicyFile, command, home string,
 	if file != nil {
 		path = file.Path
 	}
-	var updated []byte
 	raw, err := os.ReadFile(path)
+	if file != nil && !file.Trusted {
+		// The sandbox can write this file: edit what the user approved, and only while
+		// the file still holds it, or the edit would approve the sandbox's changes too.
+		switch {
+		case file.approved == nil:
+			return fmt.Errorf("%s wasn't approved for this run, so it isn't changed", path)
+		case err != nil:
+			return err
+		case !bytes.Equal(raw, file.approved):
+			return fmt.Errorf("%s changed during the run, so it isn't changed now; the next run asks about it", path)
+		}
+		raw = file.approved
+	}
+	var updated []byte
 	switch {
 	case err == nil:
 		updated, err = add(raw, hosts)
@@ -442,6 +457,9 @@ func addToPolicy(hosts []string, file *PolicyFile, command, home string,
 	if err == nil {
 		err = writePolicy(path, updated, file, home)
 	}
+	if err == nil && file != nil {
+		file.approved = updated
+	}
 	return err
 }
 
@@ -451,10 +469,9 @@ func writePolicy(path string, raw []byte, file *PolicyFile, home string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path+".new", raw, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(path+".new", path); err != nil {
+	// The user's own config directory may be a link; a working directory's .gr8,
+	// which the sandbox can write, must not be.
+	if err := replaceFile(filepath.Dir(path), filepath.Base(path), raw, file == nil || file.Trusted); err != nil {
 		return err
 	}
 	if file == nil || file.Trusted {
@@ -465,6 +482,43 @@ func writePolicy(path string, raw []byte, file *PolicyFile, home string) error {
 		return err
 	}
 	return os.WriteFile(record, raw, 0o600)
+}
+
+// temporarySuffix ends the name of replaceFile's temporary file; a variable so a test
+// can know the name ahead.
+var temporarySuffix = randomSuffix
+
+// replaceFile replaces name in dir with raw, atomically, through dir held open, and
+// follows no link the sandbox could have planted (podster-1gmg.3): not the temporary
+// file, which must be new, and not dir itself unless followDir.
+func replaceFile(dir, name string, raw []byte, followDir bool) error {
+	flags := unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC
+	if !followDir {
+		flags |= unix.O_NOFOLLOW
+	}
+	dirFD, err := unix.Open(dir, flags, 0)
+	if err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	defer unix.Close(dirFD)
+	temporary := "." + name + "." + temporarySuffix()
+	fd, err := unix.Openat(dirFD, temporary, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return fmt.Errorf("%s: %w", filepath.Join(dir, temporary), err)
+	}
+	out := os.NewFile(uintptr(fd), temporary)
+	_, err = out.Write(raw)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = unix.Renameat(dirFD, temporary, dirFD, name)
+	}
+	if err != nil {
+		_ = unix.Unlinkat(dirFD, temporary, 0)
+		return fmt.Errorf("%s: %w", filepath.Join(dir, name), err)
+	}
+	return nil
 }
 
 // refusedBy says whether one of patterns, as spec.refuse holds them, names host: a

@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"sigs.k8s.io/yaml"
 )
@@ -296,6 +298,10 @@ func CredentialValue(from, home string, getenv func(string) string) (string, err
 type PolicyFile struct {
 	Path    string
 	Trusted bool
+	// approved is the content this run read and the user approved. The sandbox can
+	// write a working-directory policy, so gr8 edits these bytes, not the file as it
+	// is later (podster-1gmg.1).
+	approved []byte
 }
 
 // FindPolicy returns the policy for command: the one --policy names (a file, or a
@@ -333,6 +339,27 @@ func within(path, dir string) bool {
 	return path == dir || strings.HasPrefix(path, strings.TrimSuffix(dir, "/")+"/")
 }
 
+// printable is text as a terminal should show it to someone deciding whether to
+// trust it: a carriage return that doesn't end a line, other control characters and
+// Unicode format characters (which reorder or hide text) are written as escapes, so
+// none can draw one line over another (podster-1gmg.4).
+func printable(text string) string {
+	var out strings.Builder
+	for _, r := range strings.ReplaceAll(text, "\r\n", "\n") {
+		switch {
+		case r == '\n' || r == '\t':
+			out.WriteRune(r)
+		case r == '\r':
+			out.WriteString(`\r`)
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) || r == utf8.RuneError || unicode.Is(unicode.Cf, r):
+			fmt.Fprintf(&out, `\u%04x`, r)
+		default:
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
+}
+
 // approvalRecord is where gr8 keeps the content of the working-directory policy at
 // path that the user approved.
 func approvalRecord(home, path string) string {
@@ -353,11 +380,11 @@ func ApprovePolicy(file PolicyFile, raw []byte, home string, ask func(prompt str
 	case err == nil && string(approved) == string(raw):
 		return nil
 	case err == nil:
-		if !ask(fmt.Sprintf("%s changed since you approved it:\n%s\n%sUse it?", file.Path, LineDiff(string(approved), string(raw)), runWarning(raw))) {
+		if !ask(fmt.Sprintf("%s changed since you approved it:\n%s\n%sUse it?", file.Path, printable(LineDiff(string(approved), string(raw))), runWarning(raw))) {
 			return fmt.Errorf("%s changed and was not approved", file.Path)
 		}
 	case errors.Is(err, os.ErrNotExist):
-		if !ask(fmt.Sprintf("%s is in the working directory, which the sandbox can write. It grants:\n%s\n%sUse it?", file.Path, raw, runWarning(raw))) {
+		if !ask(fmt.Sprintf("%s is in the working directory, which the sandbox can write. It grants:\n%s\n%sUse it?", file.Path, printable(string(raw)), runWarning(raw))) {
 			return fmt.Errorf("%s was not approved", file.Path)
 		}
 	default:

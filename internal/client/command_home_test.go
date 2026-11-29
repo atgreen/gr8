@@ -45,3 +45,16 @@ func TestCommandInHome(t *testing.T) {
 		t.Errorf("a command in home itself: %v", got)
 	}
 }
+
+func TestARunFromHomeIsRefusedUnlessShared(t *testing.T) {
+	// podster-1gmg.6: from $HOME or above it, the command would write the real home.
+	for cwd, refused := range map[string]bool{"/home/u": true, "/home": true, "/": true,
+		"/home/u/project": false, "/home/other": false, "/home/u2": false} {
+		if err := checkSharedHome(cwd, "/home/u", false); (err != nil) != refused {
+			t.Errorf("checkSharedHome(%q) = %v, want refused %v", cwd, err, refused)
+		}
+		if err := checkSharedHome(cwd, "/home/u", true); err != nil {
+			t.Errorf("checkSharedHome(%q, shared) = %v", cwd, err)
+		}
+	}
+}

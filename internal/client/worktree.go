@@ -44,15 +44,28 @@ func worktreeShared(worktree, marker string) []string {
 	if !filepath.IsAbs(gitdir) {
 		gitdir = filepath.Join(worktree, gitdir)
 	}
-	// A linked worktree's gitdir names the shared one in its commondir file.
-	common := gitdir
+	gitdir = filepath.Clean(gitdir)
+	// The sandbox can write .git, so what it names is granted only when it is the
+	// repository of this worktree (podster-1gmg.2): a linked worktree's
+	// administrative directory, which links back to this .git, under the repository
+	// its commondir names; or a submodule's repository, whose core.worktree is here.
+	var common string
 	if relative, err := os.ReadFile(filepath.Join(gitdir, "commondir")); err == nil {
 		common = strings.TrimSpace(string(relative))
 		if !filepath.IsAbs(common) {
 			common = filepath.Join(gitdir, common)
 		}
+		common = filepath.Clean(common)
+		if !isRepository(common) || filepath.Dir(gitdir) != filepath.Join(common, "worktrees") ||
+			linkedPath(gitdir, "gitdir") != filepath.Clean(marker) {
+			return nil
+		}
+	} else {
+		common = gitdir
+		if !isRepository(common) || coreWorktree(common) != filepath.Clean(worktree) {
+			return nil
+		}
 	}
-	common = filepath.Clean(common)
 	shared := []string{common}
 	if filepath.Base(common) == ".git" {
 		if beads := filepath.Join(filepath.Dir(common), ".beads"); isDirectory(beads) {
@@ -60,6 +73,55 @@ func worktreeShared(worktree, marker string) []string {
 		}
 	}
 	return shared
+}
+
+// isRepository reports whether dir is a git directory: it has HEAD and objects.
+func isRepository(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, "HEAD"))
+	return err == nil && info.Mode().IsRegular() && isDirectory(filepath.Join(dir, "objects"))
+}
+
+// linkedPath is the path the file name in dir holds, relative to dir if it isn't
+// absolute; empty when there is none.
+func linkedPath(dir, name string) string {
+	content, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		return ""
+	}
+	path := strings.TrimSpace(string(content))
+	if path == "" {
+		return ""
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	return filepath.Clean(path)
+}
+
+// coreWorktree is the worktree a git directory's config names in core.worktree,
+// as a submodule's does; empty when it names none.
+func coreWorktree(gitdir string) string {
+	content, err := os.ReadFile(filepath.Join(gitdir, "config"))
+	if err != nil {
+		return ""
+	}
+	section := ""
+	for _, line := range strings.Split(string(content), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			section = strings.ToLower(strings.TrimSpace(strings.Trim(line, "[]")))
+			continue
+		}
+		key, value, found := strings.Cut(line, "=")
+		if section == "core" && found && strings.EqualFold(strings.TrimSpace(key), "worktree") {
+			path := strings.Trim(strings.TrimSpace(value), `"`)
+			if !filepath.IsAbs(path) {
+				path = filepath.Join(gitdir, path)
+			}
+			return filepath.Clean(path)
+		}
+	}
+	return ""
 }
 
 func isDirectory(path string) bool {
