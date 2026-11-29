@@ -7,8 +7,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/atgreen/gr8/main/install.sh | sh
 #
 # It downloads the release's gr8 and gr8s packages for this machine (RPM or DEB),
-# checks them against the release's SHA256SUMS and installs them with the system's
-# package manager. Then it runs gr8 --setup as you, which starts gr8s and saves your
+# checks them against the release's SHA256SUMS and installs them with rpm or dpkg. Then it runs gr8 --setup as you, which starts gr8s and saves your
 # gr8 credential, so your first gr8 run needn't. GR8_VERSION=v0.1.1 picks a release;
 # the default is the newest, pre-releases included. GR8_NO_START=1 installs the
 # packages alone.
@@ -29,12 +28,24 @@ else
   fail "run as root, or install sudo"
 fi
 
+# fetch_package shows a progress bar on a terminal: the packages are most of the
+# install's time.
 if command -v curl >/dev/null 2>&1; then
   fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
   fetch_text() { curl -fsSL --retry 3 "$1"; }
+  if [ -t 2 ]; then
+    fetch_package() { curl -fL --retry 3 --progress-bar -o "$2" "$1"; }
+  else
+    fetch_package() { fetch "$@"; }
+  fi
 elif command -v wget >/dev/null 2>&1; then
   fetch() { wget -q -O "$2" "$1"; }
   fetch_text() { wget -q -O - "$1"; }
+  if [ -t 2 ]; then
+    fetch_package() { wget -q --show-progress -O "$2" "$1"; }
+  else
+    fetch_package() { fetch "$@"; }
+  fi
 else
   fail "needs curl or wget"
 fi
@@ -69,16 +80,14 @@ case $(uname -m) in
   *) fail "no gr8 packages for $(uname -m)" ;;
 esac
 
-if command -v dnf >/dev/null 2>&1; then
-  format=rpm install="dnf install -y"
-elif command -v yum >/dev/null 2>&1; then
-  format=rpm install="yum install -y"
-elif command -v zypper >/dev/null 2>&1; then
-  format=rpm install="zypper --non-interactive install --allow-unsigned-rpm"
-elif command -v apt-get >/dev/null 2>&1; then
-  format=deb install="apt-get install -y"
+# The system's own package database decides the format: Debian can carry an rpm
+# command, for building packages.
+if [ -d /var/lib/dpkg ] && command -v dpkg >/dev/null 2>&1; then
+  format=deb
+elif command -v rpm >/dev/null 2>&1; then
+  format=rpm
 else
-  fail "needs dnf, yum, zypper or apt-get"
+  fail "needs rpm or dpkg"
 fi
 
 if [ -z "$version" ]; then
@@ -111,7 +120,8 @@ for name in gr8 gr8s; do
 done
 
 for package in $packages; do
-  fetch "$base/$package" "$work/$package" || fail "couldn't download $package"
+  say "downloading $package"
+  fetch_package "$base/$package" "$work/$package" || fail "couldn't download $package"
 done
 (
   cd "$work"
@@ -122,12 +132,22 @@ done
 
 files=
 for package in $packages; do files="$files $work/$package"; done
-if [ "$format" = deb ]; then
-  # A fresh system's package lists are empty, and gr8s's dependencies come from them.
+# gr8 needs only gr8s, which needs nothing, so rpm or dpkg installs the pair with no
+# repository metadata to fetch. Should a release need more, the package manager
+# fetches it.
+# shellcheck disable=SC2086 # the package paths
+if [ "$format" = rpm ]; then
+  if ! $as_root rpm -Uvh --replacepkgs $files; then
+    if command -v dnf >/dev/null 2>&1; then $as_root dnf install -y $files
+    elif command -v yum >/dev/null 2>&1; then $as_root yum install -y $files
+    elif command -v zypper >/dev/null 2>&1; then $as_root zypper --non-interactive install --allow-unsigned-rpm $files
+    else fail "rpm couldn't install gr8, and there is no dnf, yum or zypper to fetch what it needs"
+    fi
+  fi
+elif ! $as_root dpkg -i $files; then
   $as_root apt-get update
+  $as_root apt-get install -f -y
 fi
-# shellcheck disable=SC2086 # the package manager's words, and the package paths
-$as_root $install $files
 
 say "gr8 $version is installed"
 
