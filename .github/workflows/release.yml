@@ -55,8 +55,8 @@ jobs:
 
       - name: Inspect the amd64 DEB
         run: |
-          dpkg-deb --field build/release/gr8_*_amd64.deb Depends | grep -q '^gr8s (>= '
-          dpkg-deb --contents build/release/gr8_*_amd64.deb | grep -q ' ./usr/bin/gr8$'
+          dpkg-deb --field build/release/gr8_*_amd64.deb Depends | grep '^gr8s (>= ' >/dev/null
+          dpkg-deb --contents build/release/gr8_*_amd64.deb | grep ' ./usr/bin/gr8$' >/dev/null
 
       - name: Upload release assets
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
