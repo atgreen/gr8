@@ -49,7 +49,7 @@ func run() int {
 	var options client.Options
 	var readOnly, readWrite, env, allow, publishes, hides stringList
 	var login, logout string
-	var logins, setup, sessions, undo, redo, history, historyVerify, showVersion bool
+	var logins, setup, sessions, history, historyVerify, showVersion bool
 	var attach string
 	flags := flag.NewFlagSet("gr8", flag.ExitOnError)
 	flags.Usage = func() {
@@ -79,10 +79,8 @@ func run() int {
 	flags.BoolVar(&logins, "logins", false, "list the logins gr8 knows and which are stored")
 	flags.StringVar(&attach, "attach", "", "come back to the running command in the run `POD` (see --sessions)")
 	flags.BoolVar(&sessions, "sessions", false, "list your runs, which --attach comes back to")
-	flags.BoolVar(&undo, "undo", false, "put this directory back as it was before the last gr8 run in it")
-	flags.BoolVar(&history, "history", false, "list your last gr8 runs: what each reached, was refused and changed")
+	flags.BoolVar(&history, "history", false, "list your last gr8 runs: what each reached and was refused")
 	flags.BoolVar(&historyVerify, "history-verify", false, "check that your run history is as gr8 wrote it")
-	flags.BoolVar(&redo, "redo", false, "put back what the last gr8 run here changed, after --undo")
 	flags.Var(&readOnly, "ro", "also allow reading `PATH` (repeatable)")
 	flags.Var(&readWrite, "rw", "also allow writing `PATH` (repeatable)")
 	flags.Var(&allow, "allow", "also allow reaching `HOSTNAME` (repeatable; *.example.com for subdomains)")
@@ -108,16 +106,6 @@ func run() int {
 		}
 		if historyVerify {
 			fmt.Printf("gr8: the history's %d runs are as gr8 wrote them\n", len(records))
-		}
-		return 0
-	}
-	if undo || redo {
-		// Snapshots are gr8's own, on this host: no cluster needed.
-		dir, _ := os.Getwd()
-		home, _ := os.UserHomeDir()
-		if err := client.UndoLastRun(dir, home, redo); err != nil {
-			fmt.Fprintf(os.Stderr, "gr8: %v\n", err)
-			return 1
 		}
 		return 0
 	}

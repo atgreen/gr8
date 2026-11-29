@@ -327,18 +327,6 @@ func Run(options Options) (int, error) {
 		options.Placeholders = append(options.Placeholders, "KUBECONFIG="+path)
 	}
 	protectedBefore := protectedPresent(cwd)
-	// A snapshot before the command starts, so --undo can put back what it changes.
-	var undo *Undo
-	var before string
-	if cwd != home && !inside(home, cwd) {
-		snapshot, cancel := context.WithTimeout(ctx, undoTimeout)
-		undo = NewUndo(cwd, home)
-		if before, err = undo.Snapshot(snapshot, "before "+filepath.Base(options.Command[0])); err != nil {
-			options.logf("no undo for this run: %v", err)
-			undo = nil
-		}
-		cancel()
-	}
 	argv := append([]string{HostRoot + launcher, sandbox.Internal, "launch", "--cwd", cwd, "--home", home},
 		launchFlags(options)...)
 	clusterNamespace := ""
@@ -372,13 +360,9 @@ func Run(options Options) (int, error) {
 		fmt.Fprintf(os.Stderr, "gr8: %s made %s, which can run commands later, outside the sandbox: check it before you trust it\n",
 			filepath.Base(options.Command[0]), name)
 	}
-	var changed []string
-	if undo != nil {
-		changed = reportUndo(ctx, undo, before, filepath.Base(options.Command[0]), options.logf)
-	}
 	refusals := refused.Stop()
 	record := RunRecord{Start: started, End: time.Now(), Dir: cwd, Command: options.Command, Exit: status,
-		Pod: pod.Name, Reached: refused.Reached(), Changed: changed}
+		Pod: pod.Name, Reached: refused.Reached()}
 	programRefusals := refused.ProgramRefusals()
 	if len(refusals)+len(programRefusals) > 0 {
 		record.Refused = map[string]int{}

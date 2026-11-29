@@ -182,8 +182,7 @@ fault: it retries, tries mirrors, or looks for another way round. So gr8 tells t
 agents it knows, for now Claude Code, through `--append-system-prompt`: which hosts
 it can reach and what to tell you when one is refused (answer gr8's prompt, or
 `gr8 --allow HOST`); which files are read-only and why; that its tokens may be
-stand-ins; that a server it starts needs `--publish`; and that `gr8 --undo` puts
-its changes back. A command that already passes `--append-system-prompt` keeps its
+stand-ins; and that a server it starts needs `--publish`. A command that already passes `--append-system-prompt` keeps its
 own.
 
 ## What the command sees
@@ -256,17 +255,17 @@ the host:
 ## What each run did
 
 gr8 keeps a record of each run in `~/.local/state/gr8/history.jsonl`, which the
-sandbox can't reach: the command, where and when it ran, its exit status, the hosts
-it reached and was refused, and the files it changed.
+sandbox can't reach: the command, where and when it ran, its exit status, and the
+hosts it reached and was refused.
 
 ```console
 $ gr8 --history
 2026-11-29 03:31  curl -s -o /dev/null https://example.com        exit 0, 3s
     in /home/you/project
     reached example.com (1)
-2026-11-29 03:32  sh -c echo work >> README                         exit 0, 2s
+2026-11-29 03:32  curl -s https://pypi.org                           exit 6, 2s
     in /home/you/project
-    changed README
+    refused pypi.org (1)
 $ gr8 --history-verify
 gr8: the history's 2 runs are as gr8 wrote them
 ```
@@ -319,37 +318,6 @@ What the namespace allows:
 - **The run's share.** A quota holds the namespace's Pods to the run's own CPU
   and memory limits, and to 32 Pods; a Pod that names no resources gets
   defaults of 100m CPU and 128Mi requested, 500m and 512Mi at most.
-
-## Undoing a run
-
-Before each run, gr8 snapshots the directory you started it in, and when the
-command exits it says what changed:
-
-```console
-$ gr8 claude
-...
-gr8: claude changed 3 files here; gr8 --undo puts them back
-$ gr8 --undo
-gr8:   README
-gr8:   notes.txt
-gr8:   src/new.py
-gr8: put back 3 files
-```
-
-`gr8 --undo` restores edited and deleted files and removes ones the run made;
-`gr8 --redo` puts the run's changes back. Both touch only the files that changed, so
-a build sees only those, and both need no cluster. Undo goes back to the start of
-the last run in that directory, so it also undoes any edits you made meanwhile;
-`--redo` brings them back too.
-
-The snapshots are a git repository of gr8's own in `~/.local/state/gr8/undo`,
-outside the directory and out of the sandbox's reach. They follow the directory's
-`.gitignore` files and leave out `node_modules`, `target`, `.venv`, `dist`, `build`
-and the like; files they leave out are never touched. A first snapshot of a
-repository of about a thousand files takes half a second, and later ones a few
-hundredths. `.git` itself isn't snapshotted: the sandbox keeps its hooks and config
-read-only, but its contents can still be deleted. Started in `$HOME`, gr8 takes no
-snapshot.
 
 ## CPU and memory
 
