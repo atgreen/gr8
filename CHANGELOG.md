@@ -7,6 +7,12 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Fixed
+
+- gr8 runs in a git worktree, and in a project whose `.codex` or `.claude` is a
+  file. It stopped with `.git/hooks: not a directory` (or `.codex/rules`), as a
+  path it keeps read-only can't exist under a file, which it took for an error.
+
 ## [v0.1.3] — 2026-11-30
 
 ### Added
