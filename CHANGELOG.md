@@ -7,6 +7,31 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Added
+
+- A policy credential of `kind: clientCertificate` is a certificate, from `from`, and
+  its key, from `keyFrom` or the same file, that gr8s's proxy presents on the TLS
+  handshake with the credential's hosts. The sandbox gets nothing for it
+  (podster-wv1w.32).
+- A policy credential of `kind: sshKey` is an SSH key that gr8s's SSH bastion logs in
+  to the credential's hosts with, so `ssh HOST COMMAND`, and git over SSH, work
+  without the key in the sandbox. The host's key must match one in `known_hosts`
+  (`knownHostsFrom`, by default `~/.ssh/known_hosts`); `user` sets who logs in, and
+  `ports` the hosts' SSH ports, 22 by default. The sandbox's ssh trusts the bastion
+  through an `@cert-authority` line gr8 adds in `/etc/ssh/ssh_config.d`. Commands
+  are relayed, not an interactive shell, and a key with a passphrase can't be used
+  yet (podster-wv1w.31, .36).
+- A credential's `ttl` (a duration such as `30m`) ends its stand-in before the run
+  does (podster-wv1w.30).
+
+### Changed
+
+- A stand-in is `gr8_` and 32 hex digits, after the credential's `prefix`, and
+  unique to the run, as KeyFence's are, in place of `gr8s-injected-`
+  (podster-wv1w.30).
+- These need gr8s with podster-wv1w.30, .31, .32 and .36, and its SecurityProfile
+  admission fix (podster-wv1w.37).
+
 ### Fixed
 
 - `gr8 claude` allows `downloads.claude.ai`, which Claude Code fetches from on its
