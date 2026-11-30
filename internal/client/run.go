@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"crypto/rand"
+	"debug/elf"
 	"errors"
 	"fmt"
 	"net"
@@ -621,7 +622,29 @@ func launcherPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.EvalSymlinks(executable)
+	path, err := filepath.EvalSymlinks(executable)
+	if err != nil {
+		return "", err
+	}
+	return path, checkStaticLauncher(path)
+}
+
+// checkStaticLauncher refuses a launcher at PATH that is dynamically linked: the Pod
+// runs it in an image with no dynamic loader, where its exec fails as "no such file
+// or directory" and the run only as "container is in CONTAINER_EXITED state"
+// (podster-hkp2). A plain go build links dynamically; make and the releases don't.
+func checkStaticLauncher(path string) error {
+	file, err := elf.Open(path)
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", path, err)
+	}
+	defer file.Close()
+	for _, program := range file.Progs {
+		if program.Type == elf.PT_INTERP {
+			return fmt.Errorf("%s is dynamically linked, but the sandbox runs it with no dynamic loader: build gr8 with make, or with CGO_ENABLED=0 go build", path)
+		}
+	}
+	return nil
 }
 
 func localNode(ctx context.Context, clientset kubernetes.Interface) (string, error) {
