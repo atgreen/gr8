@@ -1,11 +1,19 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 )
 
 func TestAllowPolicySelectsOnlyThisRunsPod(t *testing.T) {
@@ -33,7 +41,7 @@ func TestAllowPolicySelectsOnlyThisRunsPod(t *testing.T) {
 	if err := json.Unmarshal(raw, &policy); err != nil {
 		t.Fatal(err)
 	}
-	if policy.Metadata.Name != pod.Name || policy.Spec.Tier != "Admin" {
+	if policy.Metadata.Name != AllowPolicyName("gr8", pod.Name) || policy.Spec.Tier != "Admin" {
 		t.Errorf("policy %s in tier %s", policy.Metadata.Name, policy.Spec.Tier)
 	}
 	subject := policy.Spec.Subject.Pods
@@ -69,6 +77,103 @@ func TestTheCommandWaitsForTheNodeToEnforceItsNetworkPolicy(t *testing.T) {
 		pod.Status.Conditions = test.conditions
 		if ready, reported := networkReady(pod); ready != test.ready || reported != test.reported {
 			t.Errorf("%v: ready %v reported %v", test.conditions, ready, reported)
+		}
+	}
+}
+
+// A ClusterNetworkPolicy is cluster-scoped, but a Pod's name is unique only in its
+// namespace: two users' runs may share a name, and each needs a policy of its own
+// (podster-g4nm.39).
+func TestAllowPolicyNamesDifferAcrossNamespaces(t *testing.T) {
+	alice, bob := AllowPolicyName("gr8-alice", "gr8-claude-abcde"), AllowPolicyName("gr8-bob", "gr8-claude-abcde")
+	if alice == bob {
+		t.Fatalf("both runs' policies are named %q", alice)
+	}
+	if alice != AllowPolicyName("gr8-alice", "gr8-claude-abcde") {
+		t.Error("a run's policy name is not stable")
+	}
+	// Splitting namespace and Pod differently is a different run.
+	if AllowPolicyName("gr8-a", "b-c") == AllowPolicyName("gr8-a-b", "c") {
+		t.Error("namespace and Pod run together")
+	}
+	if !strings.HasPrefix(alice, "gr8-claude-abcde-") {
+		t.Errorf("policy %q doesn't say whose run it is for", alice)
+	}
+	for _, pod := range []string{"gr8-claude-abcde", PodName(strings.Repeat("x", 80), "abcde"), strings.Repeat("y", 253)} {
+		name := AllowPolicyName("gr8-"+strings.Repeat("u", 58), pod)
+		if errs := validation.IsDNS1123Subdomain(name); len(errs) > 0 {
+			t.Errorf("AllowPolicyName for %q = %q: %v", pod, name, errs)
+		}
+	}
+	policy := AllowPolicy("gr8-alice", "gr8-claude-abcde", []string{"example.com"})
+	if got := policy["metadata"].(map[string]any)["name"]; got != alice {
+		t.Errorf("AllowPolicy is named %v, want %q", got, alice)
+	}
+}
+
+// requests answers what the handler says and records each request's method and path.
+func requests(t *testing.T, handler func(method, path string) (int, string)) (kubernetes.Interface, *[]string) {
+	var seen []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		status, body := handler(r.Method, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(server.Close)
+	clientset, err := kubernetes.NewForConfig(&rest.Config{Host: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return clientset, &seen
+}
+
+const notFound = `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`
+
+func TestTheRunsPolicyIsMadeAskedAboutAndDeletedByOneName(t *testing.T) {
+	path := clusterNetworkPolicies + "/" + AllowPolicyName("gr8-alice", "gr8-claude-abcde")
+	clientset, seen := requests(t, func(method, _ string) (int, string) {
+		if method == http.MethodGet {
+			return http.StatusNotFound, notFound
+		}
+		return http.StatusOK, `{}`
+	})
+	if err := createAllowPolicy(context.Background(), clientset, "gr8-alice", "gr8-claude-abcde", []string{"example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decideRunHost(context.Background(), clientset, "gr8-alice", "gr8-claude-abcde", "pypi.org", true); err != nil {
+		t.Fatal(err)
+	}
+	deleteAllowPolicy(clientset, "gr8-alice", "gr8-claude-abcde")
+	want := []string{"POST " + clusterNetworkPolicies, "GET " + path, "POST " + clusterNetworkPolicies, "DELETE " + path}
+	if !reflect.DeepEqual(*seen, want) {
+		t.Errorf("requests %v, want %v", *seen, want)
+	}
+}
+
+// A run an older gr8 left has its policy named as the Pod; cleaning the run up deletes
+// it only when it is this run's, as its subject says.
+func TestCleaningUpARunDeletesItsOldNamedPolicyOnlyWhenItIsThisRuns(t *testing.T) {
+	legacy := clusterNetworkPolicies + "/gr8-claude-abcde"
+	for _, test := range []struct {
+		namespace string
+		deleted   bool
+	}{{"gr8-alice", true}, {"gr8-bob", false}} {
+		owner, _ := json.Marshal(AllowPolicy(test.namespace, "gr8-claude-abcde", []string{"example.com"}))
+		var object map[string]any
+		_ = json.Unmarshal(owner, &object)
+		object["metadata"] = map[string]any{"name": "gr8-claude-abcde", "uid": "u1"}
+		owner, _ = json.Marshal(object)
+		clientset, seen := requests(t, func(method, path string) (int, string) {
+			if method == http.MethodGet && path == legacy {
+				return http.StatusOK, string(owner)
+			}
+			return http.StatusOK, `{}`
+		})
+		deleteLegacyAllowPolicy(clientset, "gr8-alice", "gr8-claude-abcde")
+		if got := slices.Contains(*seen, "DELETE "+legacy); got != test.deleted {
+			t.Errorf("the old-named policy for %s's run: deleted %v, requests %v", test.namespace, got, *seen)
 		}
 	}
 }

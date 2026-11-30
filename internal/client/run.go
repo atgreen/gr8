@@ -204,9 +204,9 @@ func Run(options Options) (int, error) {
 		if err := createAllowPolicy(ctx, clientset, options.Namespace, pod.Name, options.Allow); err != nil {
 			return 0, err
 		}
-		options.logf("ClusterNetworkPolicy %s allows %v", pod.Name, options.Allow)
+		options.logf("ClusterNetworkPolicy %s allows %v", AllowPolicyName(options.Namespace, pod.Name), options.Allow)
 		if !options.Keep {
-			cleanup(func() { deleteAllowPolicy(clientset, pod.Name) })
+			cleanup(func() { deleteAllowPolicy(clientset, options.Namespace, pod.Name) })
 		}
 	}
 	credentials, profile := 0, false
@@ -294,7 +294,7 @@ func Run(options Options) (int, error) {
 	refused := watchRefusals(ctx, clientset, options.Namespace, pod.Spec.NodeName, pod.Name, onPending)
 	cleanup(func() {
 		if madePolicy.Load() {
-			deleteAllowPolicy(clientset, pod.Name)
+			deleteAllowPolicy(clientset, options.Namespace, pod.Name)
 		}
 	})
 
