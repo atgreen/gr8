@@ -561,6 +561,7 @@ acme:
   refresh:                              # optional: the OAuth token endpoint
     hosts: [auth.acme.example]
     path: /oauth/token
+  allow: [cdn.acme.example]             # optional: other hosts it reaches, with no token
 ```
 
 A policy file can carry a stored login for one run: `credentials: [{from:

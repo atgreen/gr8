@@ -39,12 +39,13 @@ acme:
   expiresUnit: rfc3339
   inject: {hosts: [api.acme.example]}
   refresh: {hosts: [login.acme.example], path: /oauth/token}
+  allow: [cdn.acme.example]
 `)
 	logins, err = Logins(home)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if acme := logins["acme"]; !acme.For("acme") || !reflect.DeepEqual(acme.Hosts(), []string{"api.acme.example", "login.acme.example"}) {
+	if acme := logins["acme"]; !acme.For("acme") || !reflect.DeepEqual(acme.Hosts(), []string{"api.acme.example", "login.acme.example", "cdn.acme.example"}) {
 		t.Errorf("acme %+v", acme)
 	}
 	for name, bad := range map[string]string{
@@ -54,6 +55,7 @@ acme:
 		"refresh no key":  "x: {commands: [x], file: f, accessToken: a, inject: {hosts: [h.example]}, refresh: {hosts: [h.example], path: /t}}",
 		"bad unit":        "x: {commands: [x], file: f, accessToken: a, expiresUnit: days, inject: {hosts: [h.example]}}",
 		"bad name":        "X_Y: {commands: [x], file: f, accessToken: a, inject: {hosts: [h.example]}}",
+		"bad allow host":  "x: {commands: [x], file: f, accessToken: a, inject: {hosts: [h.example]}, allow: [\"a b\"]}",
 		"unknown field":   "x: {commands: [x], file: f, accessToken: a, inject: {hosts: [h.example]}, token: t}",
 	} {
 		writeHomeFile(t, home, ".config/gr8/logins.yaml", bad)
@@ -178,7 +180,7 @@ func TestAPolicyMayNameAStoredLogin(t *testing.T) {
 
 func TestSignInHosts(t *testing.T) {
 	logins := map[string]Login{"claude": presetLogins["claude"]}
-	if got := SignInHosts(logins, "/home/u/.local/bin/claude", nil); !reflect.DeepEqual(got, []string{"api.anthropic.com", "platform.claude.com"}) {
+	if got := SignInHosts(logins, "/home/u/.local/bin/claude", nil); !reflect.DeepEqual(got, []string{"api.anthropic.com", "platform.claude.com", "downloads.claude.ai"}) {
 		t.Errorf("before a login: %v", got)
 	}
 	// A carried login's hosts are allowed with it already.
