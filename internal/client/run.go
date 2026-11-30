@@ -137,6 +137,9 @@ func Run(options Options) (int, error) {
 			return 0, err
 		}
 	}
+	if err := checkGr8s(ctx, clientset, node); err != nil {
+		return 0, err
+	}
 	if err := ensureNamespace(ctx, clientset, options.Namespace); err != nil {
 		return 0, err
 	}
