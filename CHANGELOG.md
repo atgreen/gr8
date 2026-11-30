@@ -7,6 +7,13 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Fixed
+
+- A gr8 built with a plain `go build` says it must be statically linked, rather than
+  failing every run with "container is in CONTAINER_EXITED state" (podster-hkp2). The
+  sandbox runs gr8 itself with no dynamic loader; `make gr8` and the releases build it
+  statically.
+
 ## [v0.1.4] — 2026-11-30
 
 ### Added

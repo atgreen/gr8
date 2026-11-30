@@ -331,6 +331,9 @@ $ make gr8      # build/gr8
 $ make packages VERSION=v0.1.0   # RPM and DEB in build/release (needs nfpm)
 ```
 
+The sandbox runs gr8 itself with no dynamic loader, so gr8 must be statically
+linked: `make gr8` builds it so, and a plain `go build` needs `CGO_ENABLED=0`.
+
 `testdata/gr8-api-calls.json` and `testdata/gr8-pod.json` record every API call
 gr8 makes and the Pod it asks for. The gr8s test suite checks its server rules
 against them. After changing either, run `GR8_UPDATE_FIXTURES=1 go test ./...`
