@@ -351,7 +351,7 @@ func TestAgentsAreToldTheyreSandboxed(t *testing.T) {
 	if got := WithAgentContext([]string{"curl", "-s"}, ""); !reflect.DeepEqual(got, []string{"curl", "-s"}) {
 		t.Errorf("curl: %q", got)
 	}
-	for _, rule := range []string{"gr8 --allow HOST", "--publish PORT", ".git/config", "stand-ins"} {
+	for _, rule := range []string{"gr8 --allow HOST", "--publish PORT", ".git/config", "stand-ins", "an SSH key", "not an interactive shell"} {
 		if !strings.Contains(sandboxContext, rule) {
 			t.Errorf("the agent isn't told about %s", rule)
 		}
@@ -412,7 +412,7 @@ func TestARunHasANamespaceOfItsOwn(t *testing.T) {
 	if !strings.Contains(untold, "no Kubernetes namespace to run a container in") {
 		t.Error("an agent without a namespace isn't told it can't run containers")
 	}
-	if strings.Contains(told+untold, "%!") {
+	if strings.Contains(told+untold, "%!") || strings.Contains(told+untold, ",,") {
 		t.Error("the context has a formatting error")
 	}
 }

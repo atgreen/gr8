@@ -70,7 +70,8 @@ instead of a second set of tools built just for agents:
   asks for. ResourceQuota, LimitRange and CEL admission policies work as they do
   on any cluster.
 - **Credentials as Secrets.** Real tokens live in the cluster, encrypted at rest
-  by default on a new install, and the sandbox holds only stand-ins. A
+  by default on a new install, and the sandbox holds only stand-ins; a client
+  certificate or SSH key it never holds at all, as the proxy presents it. A
   SecurityProfile can name any Secret, including one a secrets operator syncs
   from a vault, and gr8 never reads your machine for them.
 - **A namespace for the agent.** Each run gets a namespace of its own, deleted
