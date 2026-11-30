@@ -368,7 +368,9 @@ func holdBinds(hostRoot string, config Config) ([]heldBind, error) {
 	var binds []heldBind
 	for _, want := range wants {
 		fd, err := unix.Open(filepath.Join(hostRoot, want.path), unix.O_PATH|unix.O_CLOEXEC, 0)
-		if err != nil && !want.required && errors.Is(err, unix.ENOENT) {
+		// ENOTDIR is missing too: a .codex/rules where .codex is a file, or .git/hooks
+		// where a worktree's .git is.
+		if err != nil && !want.required && (errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENOTDIR)) {
 			continue
 		}
 		if err != nil {

@@ -136,3 +136,34 @@ func TestAReadOnlyFileInAWritableHomeGrantIsBoundAfterIt(t *testing.T) {
 		t.Errorf("settings.json isn't bound after ~/.claude: %v", order)
 	}
 }
+
+func TestAProtectedPathUnderAFileIsLeftAlone(t *testing.T) {
+	// A project whose .codex is a file has no .codex/rules to protect, just as one
+	// without .codex: opening it fails with ENOTDIR rather than ENOENT, which
+	// stopped the run. The working directory's own .git is a file in a worktree.
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "work"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"work/.codex", "work/.claude", "work/.git"} {
+		if err := os.WriteFile(filepath.Join(root, file), nil, 0o444); err != nil {
+			t.Fatal(err)
+		}
+	}
+	binds, err := holdBinds(root, Config{Cwd: "/work", Home: "/home/u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := map[string]bool{}
+	for _, bind := range binds {
+		bound[bind.path] = true
+		unix.Close(bind.fd)
+	}
+	if !bound["/work"] || !bound["/work/.git"] {
+		t.Errorf("binds %v", bound)
+	}
+	// The working directory must still exist: a missing one is an error.
+	if _, err := holdBinds(root, Config{Cwd: "/work/.codex/sub", Home: "/home/u"}); err == nil {
+		t.Error("a working directory under a file was accepted")
+	}
+}
