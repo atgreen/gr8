@@ -13,6 +13,12 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   failing every run with "container is in CONTAINER_EXITED state" (podster-hkp2). The
   sandbox runs gr8 itself with no dynamic loader; `make gr8` and the releases build it
   statically.
+- ssh works in a sandbox on Fedora. It stopped with `Bad owner or permissions on
+  /etc/crypto-policies/back-ends/openssh.config`: in the sandbox's user namespace the
+  host's root owns nothing, and ssh refuses an Included file root doesn't own. gr8's
+  copy of `/etc/ssh/ssh_config.d` now carries the files its configs Include as your
+  own, and keeps the ones that are links, such as systemd's `20-systemd-ssh-proxy.conf`,
+  which it dropped (podster-wv1w.26).
 
 ## [v0.1.4] — 2026-11-30
 
