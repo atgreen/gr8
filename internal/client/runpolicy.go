@@ -97,6 +97,20 @@ func RunSandboxProfile(namespace, pod, command string, egress map[string]any) ma
 // AnnotationStandIn records on a credential's Secret the stand-in its sandbox holds.
 const AnnotationStandIn = "gr8s.io/stand-in"
 
+// AnnotationStandInExpires records on a credential's Secret when its stand-in ends, in
+// RFC 3339 UTC, for a credential with a ttl (podster-wv1w.30).
+const AnnotationStandInExpires = "gr8s.io/stand-in-expires"
+
+// StandInExpiry is when a stand-in minted at now with ttl ends, as the proxy reads it;
+// "" for no ttl.
+func StandInExpiry(ttl string, now time.Time) string {
+	duration, err := time.ParseDuration(ttl)
+	if ttl == "" || err != nil {
+		return ""
+	}
+	return now.Add(duration).UTC().Format("2006-01-02T15:04:05Z")
+}
+
 // createPolicyCredentials creates a Secret holding each of values, annotated with
 // its stand-in, and the SecurityProfile injecting them for the Pod pod will be. They
 // come before the Pod: a node receives a Secret with the assignment of the Pod that
@@ -117,6 +131,9 @@ func createPolicyCredentials(ctx context.Context, clientset kubernetes.Interface
 			// The proxy swaps this credential in where a request carries its stand-in
 			// (podster-wv1w.27).
 			secret.Annotations = map[string]string{AnnotationStandIn: standIns[i]}
+			if expires := StandInExpiry(credentials[i].TTL, time.Now()); expires != "" {
+				secret.Annotations[AnnotationStandInExpires] = expires
+			}
 		}
 		if _, err := clientset.CoreV1().Secrets(pod.Namespace).Create(ctx, secret, metav1.CreateOptions{}); err != nil {
 			return fmt.Errorf("storing credential %d: %w", i, err)

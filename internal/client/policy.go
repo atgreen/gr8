@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -100,6 +101,9 @@ type PolicyCredential struct {
 	Env string `json:"env,omitempty"`
 	// Prefix starts the stand-in, for a client that checks a token's shape (gho_).
 	Prefix string `json:"prefix,omitempty"`
+	// TTL ends the stand-in sooner than the run (a Go duration, such as 30m); past it
+	// the proxy refuses a request carrying it.
+	TTL string `json:"ttl,omitempty"`
 	// Paths and Methods narrow where the credential goes beyond Hosts: path
 	// prefixes, or =PATH for one exact path, and HTTP methods; empty for any.
 	Paths   []string `json:"paths,omitempty"`
@@ -186,6 +190,11 @@ func ParsePolicy(raw []byte) (Policy, error) {
 		if !policyPrefix.MatchString(credential.Prefix) {
 			return Policy{}, fmt.Errorf("credentials[%d].prefix: %q is not up to 16 letters, digits and _", i, credential.Prefix)
 		}
+		if credential.TTL != "" {
+			if ttl, err := time.ParseDuration(credential.TTL); err != nil || ttl <= 0 {
+				return Policy{}, fmt.Errorf("credentials[%d].ttl: %q is not a positive duration, such as 30m", i, credential.TTL)
+			}
+		}
 	}
 	for _, list := range [][]string{spec.Home.ReadWrite, spec.Home.ReadOnly, spec.Home.Placeholders} {
 		for _, path := range list {
@@ -225,14 +234,19 @@ func (spec PolicySpec) loginNames() []string {
 	return out
 }
 
-// NewStandIn returns a fresh stand-in for one credential: prefix, StandIn, and 24
-// random hex digits, which the proxy matches to the credential's Secret.
+// StandInPrefix starts what NewStandIn mints, after any shaping prefix: KeyFence's
+// kf_ form (podster-wv1w.30), with gr8's own prefix so a real KeyFence token isn't
+// taken for one.
+const StandInPrefix = "gr8_"
+
+// NewStandIn returns a fresh stand-in for one credential: prefix, StandInPrefix, and
+// 32 random hex digits, which the proxy matches to the credential's Secret.
 func NewStandIn(prefix string) string {
-	random := make([]byte, 12)
+	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
 		panic(err)
 	}
-	return prefix + StandIn + "-" + hex.EncodeToString(random)
+	return prefix + StandInPrefix + hex.EncodeToString(random)
 }
 
 // mintStandIns gives each of the policy's value credentials its stand-in.
