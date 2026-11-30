@@ -334,6 +334,12 @@ The history before this repository was split out lives in
 [atgreen/gr8s](https://github.com/atgreen/gr8s); commit messages link to its
 pull requests.
 
+## Creation and development
+
+Anthony Green is the creator of gr8. He guides its architecture and development;
+AI assistants generate code, tests, and documentation under his direction.
+Automated tests help find defects, but do not establish correctness or security.
+
 ## License
 
 Apache 2.0. See [LICENSE](LICENSE).
