@@ -303,10 +303,53 @@ func TestAClientCertificateGoesOnTheHandshake(t *testing.T) {
 	}
 	for _, bad := range []string{"kind: clientCertificate, env: X", "kind: clientCertificate, paths: [/a]",
 		"kind: clientCertificate, ttl: 5m", "kind: clientCertificate, prefix: x_", "kind: clientCertificate, keyFrom: me.key",
-		"keyFrom: file:me.key", "kind: sshKey"} {
+		"keyFrom: file:me.key", "kind: hsm", "kind: clientCertificate, user: git"} {
 		if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
 			"  - {from: file:me.crt, hosts: [h.example], " + bad + "}\n")); err == nil {
 			t.Errorf("%s was accepted", bad)
 		}
+	}
+}
+
+func TestAnSSHKeyGoesToTheBastion(t *testing.T) {
+	policy, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
+		"  - {kind: sshKey, from: file:~/.ssh/id_ed25519, hosts: [github.com], user: git}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy.mintStandIns()
+	if policy.standIns[0] != "" || len(policy.withGrant(Grant{}, "/h").Env) != 0 {
+		t.Errorf("the sandbox holds something for an SSH key: %q", policy.standIns)
+	}
+	rule := RunSecurityProfile("gr8", "p", policy.Spec.valueCredentials())["spec"].(map[string]any)["rules"].([]any)[0]
+	transformation := rule.(map[string]any)["actions"].(map[string]any)["tokenTransformation"].(map[string]any)
+	match := rule.(map[string]any)["match"].([]any)[0].(map[string]any)
+	if transformation["type"] != "SSHKey" || !reflect.DeepEqual(transformation["sshKey"], map[string]any{"user": "git"}) ||
+		match["schemes"] != nil || !reflect.DeepEqual(match["domains"], []any{"github.com"}) {
+		t.Errorf("rule %v", rule)
+	}
+	// Its Secret is kubernetes.io/ssh-auth: the key, and the known keys after it.
+	key := "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
+	known := "github.com ssh-ed25519 AAAAC3Nz\n"
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "gr8"}}
+	secret, err := credentialSecret(pod, 0, policy.Spec.Credentials[0], key+"\n"+known, "", time.Now())
+	if err != nil || secret.Type != corev1.SecretTypeSSHAuth || secret.StringData["ssh-privatekey"] != key ||
+		secret.StringData["known_hosts"] != known {
+		t.Errorf("secret %+v %v", secret, err)
+	}
+	for _, bundle := range []string{known, "-----BEGIN CERTIFICATE-----\nAA\n-----END CERTIFICATE-----\n" + known} {
+		if _, _, err := SSHKeyBundle(bundle); err == nil {
+			t.Errorf("%q was accepted", bundle)
+		}
+	}
+	for _, bad := range []string{"env: X", "paths: [/a]", "keyFrom: file:k", "user: \"a b\"", "knownHostsFrom: hosts"} {
+		if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
+			"  - {kind: sshKey, from: file:k, hosts: [h.example], " + bad + "}\n")); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+	if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
+		"  - {from: env:A, hosts: [h.example], user: git}\n")); err == nil {
+		t.Error("a token with a user was accepted")
 	}
 }

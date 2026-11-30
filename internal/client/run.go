@@ -467,6 +467,21 @@ func loadPolicy(options *Options, home, cwd string) (*Policy, []string, error) {
 				return nil, nil, fmt.Errorf("%s: %w", credential.From, err)
 			}
 		}
+		if credential.Kind == CredentialSSHKey {
+			source := credential.KnownHostsFrom
+			if source == "" {
+				source = "file:~/.ssh/known_hosts"
+			}
+			known, err := CredentialValue(source, home, os.Getenv)
+			if err != nil {
+				return nil, nil, fmt.Errorf("the known keys of %v: %w (ssh-keyscan HOST >> ~/.ssh/known_hosts adds one)",
+					credential.Hosts, err)
+			}
+			value += "\n" + known
+			if _, _, err := SSHKeyBundle(value); err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", credential.From, err)
+			}
+		}
 		values = append(values, value)
 		options.Allow = append(options.Allow, credential.Hosts...)
 	}

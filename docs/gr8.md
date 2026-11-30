@@ -520,6 +520,26 @@ nothing for it, so it takes no `env`, `prefix`, `ttl`, `paths` or `methods`: a
 certificate covers the whole connection. Keep the files outside the project, where the
 sandbox can't read them.
 
+A credential of `kind: sshKey` is an SSH key the proxy's bastion logs in with, so
+git over SSH works without the sandbox seeing the key:
+
+```yaml
+credentials:
+- kind: sshKey
+  from: file:~/.ssh/id_ed25519
+  hosts: [github.com]
+  user: git                               # who to log in as; the sandbox's ssh user when left out
+  # knownHostsFrom: file:~/.ssh/known_hosts (the default)
+```
+
+A run's `ssh github.com COMMAND`, as git runs, reaches the egress proxy, which hands it
+to the bastion. The bastion answers as github.com with a host certificate the egress CA
+signs; gr8 adds the CA as an `@cert-authority` to the sandbox's ssh, through a
+`00-gr8.conf` in its `/etc/ssh/ssh_config.d`. It logs in to github.com with the key
+only once github.com's key matches one in your `known_hosts`, so add it there first
+(`ssh-keyscan github.com >> ~/.ssh/known_hosts`). Only commands are bridged, not an
+interactive shell, and a key protected by a passphrase can't be used.
+
 A Secret without a recorded stand-in, such as a login's or one a SecurityProfile you
 wrote names, works by rule instead: the proxy overwrites the named header on every
 matching request with the real value.
@@ -753,8 +773,9 @@ Pod itself sets.
   hosts in `passthroughHosts`.
 - **Non-HTTP over TLS.** A terminated connection must carry HTTP. Other protocols
   over TLS to an allowed host, such as IMAPS, need a passthrough host. Protocols
-  where the server speaks first, such as SSH, are relayed as they are: git over
-  SSH works once the host is allowed and `~/.ssh` is granted with `--ro`.
+  where the server speaks first, such as SSH, are relayed as they are. For git over
+  SSH, give the key as an `sshKey` credential rather than granting `~/.ssh` with
+  `--ro`, which hands the sandbox the key itself.
 
 ## Kubernetes tools on your runs
 

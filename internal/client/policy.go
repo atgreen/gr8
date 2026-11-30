@@ -109,8 +109,15 @@ type PolicyCredential struct {
 	// TLS handshake with Hosts (podster-wv1w.32): From holds its PEM chain, and the
 	// key too unless KeyFrom names where the key is. The sandbox gets nothing; env,
 	// prefix, ttl, paths and methods don't apply. Empty for a token.
-	Kind    string `json:"kind,omitempty"`
-	KeyFrom string `json:"keyFrom,omitempty"`
+	//
+	// Kind sshKey is a key the proxy's SSH bastion logs in to Hosts with
+	// (podster-wv1w.31): From holds it, KnownHostsFrom the hosts' known keys
+	// (default file:~/.ssh/known_hosts), and User who to log in as (the sandbox's
+	// when empty). The sandbox gets nothing for it either.
+	Kind           string `json:"kind,omitempty"`
+	KeyFrom        string `json:"keyFrom,omitempty"`
+	KnownHostsFrom string `json:"knownHostsFrom,omitempty"`
+	User           string `json:"user,omitempty"`
 	// Paths and Methods narrow where the credential goes beyond Hosts: path
 	// prefixes, or =PATH for one exact path, and HTTP methods; empty for any.
 	Paths   []string `json:"paths,omitempty"`
@@ -160,24 +167,36 @@ func ParsePolicy(raw []byte) (Policy, error) {
 		if !strings.HasPrefix(credential.From, "env:") && !strings.HasPrefix(credential.From, "file:") {
 			return Policy{}, fmt.Errorf("credentials[%d].from: %q is not env:NAME, file:PATH or login:NAME", i, credential.From)
 		}
+		sourceOK := func(source string) bool {
+			return source == "" || strings.HasPrefix(source, "env:") || strings.HasPrefix(source, "file:")
+		}
 		switch credential.Kind {
 		case "":
-			if credential.KeyFrom != "" {
-				return Policy{}, fmt.Errorf("credentials[%d].keyFrom: only a clientCertificate has a key", i)
+			if credential.KeyFrom != "" || credential.KnownHostsFrom != "" || credential.User != "" {
+				return Policy{}, fmt.Errorf("credentials[%d]: keyFrom, knownHostsFrom and user are for a clientCertificate or sshKey", i)
 			}
-		case CredentialClientCertificate:
-			if credential.KeyFrom != "" && !strings.HasPrefix(credential.KeyFrom, "env:") &&
-				!strings.HasPrefix(credential.KeyFrom, "file:") {
-				return Policy{}, fmt.Errorf("credentials[%d].keyFrom: %q is not env:NAME or file:PATH", i, credential.KeyFrom)
-			}
-			// A certificate goes on the handshake: nothing for the sandbox to hold, and
-			// nothing narrower than the host to bind it to.
+		case CredentialClientCertificate, CredentialSSHKey:
+			// It goes on a handshake: nothing for the sandbox to hold, and nothing
+			// narrower than the host to bind it to.
 			if credential.Env != "" || credential.Prefix != "" || credential.TTL != "" || credential.Header != "" ||
 				credential.Template != "" || len(credential.Paths) > 0 || len(credential.Methods) > 0 {
-				return Policy{}, fmt.Errorf("credentials[%d]: a clientCertificate takes only from, keyFrom and hosts", i)
+				return Policy{}, fmt.Errorf("credentials[%d]: a %s takes no env, prefix, ttl, header, template, paths or methods",
+					i, credential.Kind)
+			}
+			if credential.Kind == CredentialClientCertificate && (credential.KnownHostsFrom != "" || credential.User != "") {
+				return Policy{}, fmt.Errorf("credentials[%d]: knownHostsFrom and user are for an sshKey", i)
+			}
+			if credential.Kind == CredentialSSHKey && credential.KeyFrom != "" {
+				return Policy{}, fmt.Errorf("credentials[%d].keyFrom: an sshKey's from is its key", i)
+			}
+			if !sourceOK(credential.KeyFrom) || !sourceOK(credential.KnownHostsFrom) {
+				return Policy{}, fmt.Errorf("credentials[%d]: keyFrom and knownHostsFrom are env:NAME or file:PATH", i)
+			}
+			if strings.ContainsFunc(credential.User, unicode.IsSpace) {
+				return Policy{}, fmt.Errorf("credentials[%d].user: %q is not a user name", i, credential.User)
 			}
 		default:
-			return Policy{}, fmt.Errorf("credentials[%d].kind: %q is not clientCertificate", i, credential.Kind)
+			return Policy{}, fmt.Errorf("credentials[%d].kind: %q is not clientCertificate or sshKey", i, credential.Kind)
 		}
 		if len(credential.Hosts) == 0 {
 			return Policy{}, fmt.Errorf("credentials[%d] names no hosts to send it to", i)
@@ -187,7 +206,7 @@ func ParsePolicy(raw []byte) (Policy, error) {
 				return Policy{}, fmt.Errorf("credentials[%d].hosts: %q is not a hostname", i, host)
 			}
 		}
-		if credential.Kind == CredentialClientCertificate {
+		if !credential.carriesStandIn() {
 			continue
 		}
 		if credential.Header == "" {
@@ -263,9 +282,30 @@ func (spec PolicySpec) loginNames() []string {
 	return out
 }
 
-// CredentialClientCertificate is the kind of a credential presented on the TLS
-// handshake rather than in a header.
-const CredentialClientCertificate = "clientCertificate"
+// The kinds of credential that go on a handshake, not in a header: a client
+// certificate on TLS's, and a key on SSH's, through the proxy's bastion.
+const (
+	CredentialClientCertificate = "clientCertificate"
+	CredentialSSHKey            = "sshKey"
+)
+
+// carriesStandIn says whether the sandbox holds a stand-in for the credential: a
+// token does; what goes on a handshake doesn't.
+func (credential PolicyCredential) carriesStandIn() bool { return credential.Kind == "" }
+
+// SSHKeyBundle splits an sshKey credential's value, its private key (PEM or
+// OpenSSH) followed by known_hosts lines, for its kubernetes.io/ssh-auth Secret.
+func SSHKeyBundle(bundle string) (key, knownHosts string, err error) {
+	const footer = "PRIVATE KEY-----"
+	first, _, _ := strings.Cut(bundle, "\n")
+	endLine := strings.Index(bundle, "-----END ")
+	if !strings.HasPrefix(first, "-----BEGIN ") || !strings.HasSuffix(first, footer) || endLine < 0 ||
+		!strings.Contains(bundle[endLine:], footer) {
+		return "", "", errors.New("needs a private key, PEM or OpenSSH")
+	}
+	end := endLine + strings.Index(bundle[endLine:], footer) + len(footer)
+	return bundle[:end] + "\n", strings.TrimSpace(bundle[end:]) + "\n", nil
+}
 
 // ClientCertificatePEM splits a PEM bundle into its certificates and its one private
 // key, for a kubernetes.io/tls Secret's tls.crt and tls.key.
@@ -314,7 +354,7 @@ func (policy *Policy) mintStandIns() {
 	policy.standIns = nil
 	for _, credential := range policy.Spec.valueCredentials() {
 		standIn := ""
-		if credential.Kind != CredentialClientCertificate {
+		if credential.carriesStandIn() {
 			standIn = NewStandIn(credential.Prefix)
 		}
 		policy.standIns = append(policy.standIns, standIn)

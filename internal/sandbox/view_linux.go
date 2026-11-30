@@ -2,6 +2,12 @@ package sandbox
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -107,6 +113,9 @@ func buildView(hostRoot string, config Config) (*view, error) {
 		}
 	}
 	if err := trustEgressCA(hostRoot, config.Trust); err != nil {
+		return nil, err
+	}
+	if err := trustEgressSSH(hostRoot, config.Trust); err != nil {
 		return nil, err
 	}
 	// After the binds above: a placeholder file usually lives inside a directory the
@@ -687,6 +696,87 @@ func writeTrustBundle(hostRoot, trust string) ([]string, error) {
 		return nil, err
 	}
 	return targets, nil
+}
+
+// The sandbox's ssh trust, in its private /run (podster-wv1w.31).
+const (
+	sshKnownHosts = trustDirectory + "/ssh_known_hosts"
+	sshConfigDir  = "/etc/ssh/ssh_config.d"
+)
+
+// trustEgressSSH makes the sandbox's ssh trust the node egress proxy's SSH bastion,
+// whose host certificates the egress CA at TRUST signs: a known_hosts naming the CA
+// as an @cert-authority for every host, added to ssh's global known_hosts files by a
+// 00-gr8.conf in a copy of the host's ssh_config.d, which covers the real one. The
+// copy holds the host's own .conf files too, and the defaults stay in the list, so
+// nothing else changes. A host without ssh_config.d, or without a CA, is left as it
+// is.
+func trustEgressSSH(hostRoot, trust string) error {
+	if trust == "" {
+		return nil
+	}
+	pemBytes, err := os.ReadFile(trust)
+	if err != nil {
+		return nil
+	}
+	line, err := sshCertAuthorityLine(pemBytes)
+	if err != nil {
+		return nil
+	}
+	configDir, err := ResolveIn(hostRoot, sshConfigDir)
+	if err != nil || !isDir(configDir) {
+		return nil
+	}
+	if err := os.WriteFile(filepath.Join(hostRoot, sshKnownHosts), []byte(line+"\n"), 0o644); err != nil {
+		return err
+	}
+	directory := filepath.Join(hostRoot, trustDirectory, "ssh_config.d")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		return err
+	}
+	entries, _ := os.ReadDir(configDir)
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".conf") {
+			continue
+		}
+		if contents, err := os.ReadFile(filepath.Join(configDir, entry.Name())); err == nil {
+			_ = os.WriteFile(filepath.Join(directory, entry.Name()), contents, 0o644)
+		}
+	}
+	// First, so it is the value ssh takes; the defaults stay in the list.
+	conf := "# gr8: trust the egress proxy's SSH bastion (podster-wv1w.31)\n" +
+		"GlobalKnownHostsFile /etc/ssh/ssh_known_hosts /etc/ssh/ssh_known_hosts2 " + sshKnownHosts + "\n"
+	if err := os.WriteFile(filepath.Join(directory, "00-gr8.conf"), []byte(conf), 0o644); err != nil {
+		return err
+	}
+	return bindOver(directory, configDir, true)
+}
+
+// sshCertAuthorityLine is the known_hosts line trusting the ECDSA P-256 CA whose
+// certificate pemBytes holds to certify any host.
+func sshCertAuthorityLine(pemBytes []byte) (string, error) {
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		return "", errors.New("no PEM certificate")
+	}
+	certificate, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return "", err
+	}
+	key, ok := certificate.PublicKey.(*ecdsa.PublicKey)
+	if !ok || key.Curve != elliptic.P256() {
+		return "", errors.New("the CA's key is not ECDSA P-256")
+	}
+	point, err := key.ECDH()
+	if err != nil {
+		return "", err
+	}
+	var wire []byte
+	for _, field := range [][]byte{[]byte("ecdsa-sha2-nistp256"), []byte("nistp256"), point.Bytes()} {
+		wire = binary.BigEndian.AppendUint32(wire, uint32(len(field)))
+		wire = append(wire, field...)
+	}
+	return "@cert-authority * ecdsa-sha2-nistp256 " + base64.StdEncoding.EncodeToString(wire) + " gr8s egress CA", nil
 }
 
 // trustEnv is the environment telling TLS clients where the sandbox's bundle is, once

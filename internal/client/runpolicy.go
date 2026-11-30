@@ -40,14 +40,24 @@ func RunSecurityProfile(namespace, pod string, credentials []PolicyCredential, e
 			hosts[j] = host
 		}
 		match := map[string]any{"domains": hosts, "schemes": []any{"https"}}
-		if credential.Kind == CredentialClientCertificate {
+		if !credential.carriesStandIn() {
+			transformation := map[string]any{
+				"type": "ClientCertificate", "failStrategy": "Block",
+				"credentialRef": map[string]any{"secret": map[string]any{"name": CredentialSecretName(pod, i)}},
+			}
+			if credential.Kind == CredentialSSHKey {
+				// The bastion logs in to the host's SSH, so no scheme narrows it.
+				delete(match, "schemes")
+				transformation["type"] = "SSHKey"
+				sshKey := map[string]any{}
+				if credential.User != "" {
+					sshKey["user"] = credential.User
+				}
+				transformation["sshKey"] = sshKey
+			}
 			rules = append(rules, map[string]any{
-				"name":  fmt.Sprintf("credential-%d", i),
-				"match": []any{match},
-				"actions": map[string]any{"tokenTransformation": map[string]any{
-					"type": "ClientCertificate", "failStrategy": "Block",
-					"credentialRef": map[string]any{"secret": map[string]any{"name": CredentialSecretName(pod, i)}},
-				}},
+				"name": fmt.Sprintf("credential-%d", i), "match": []any{match},
+				"actions": map[string]any{"tokenTransformation": transformation},
 			})
 			continue
 		}
@@ -140,6 +150,14 @@ func credentialSecret(pod *corev1.Pod, i int, credential PolicyCredential, value
 		}
 		secret.Type = corev1.SecretTypeTLS
 		secret.StringData = map[string]string{corev1.TLSCertKey: certificates, corev1.TLSPrivateKeyKey: key}
+	}
+	if credential.Kind == CredentialSSHKey {
+		key, knownHosts, err := SSHKeyBundle(value)
+		if err != nil {
+			return nil, fmt.Errorf("credential %d: %w", i, err)
+		}
+		secret.Type = corev1.SecretTypeSSHAuth
+		secret.StringData = map[string]string{corev1.SSHAuthPrivateKey: key, "known_hosts": knownHosts}
 	}
 	if standIn != "" {
 		// The proxy swaps this credential in where a request carries its stand-in
