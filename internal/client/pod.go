@@ -97,7 +97,7 @@ func NewPod(request PodRequest, suffix string) *corev1.Pod {
 		labels[LabelAsk] = "true"
 	}
 	if request.RunProfile {
-		labels[LabelRunProfile] = name
+		labels[LabelRunProfile] = RunProfileName(request.Namespace, name)
 	}
 	if request.Cluster {
 		labels[LabelCluster] = "true"

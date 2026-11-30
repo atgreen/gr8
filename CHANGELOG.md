@@ -29,6 +29,11 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Fixed
 
+- The SandboxProfile gr8 makes for a policy's `egress` is named for the run's Pod and
+  a digest of its namespace, as the `--allow` ClusterNetworkPolicy now is, not the
+  Pod's name alone (podster-g4nm.42). Another user's run of the same name made gr8's
+  create fail. Cleaning up a run an older gr8 left also deletes its Pod-named profile
+  when its `spec.run` and namespace say it is that run's.
 - The ClusterNetworkPolicy gr8 makes for `--allow`, or when the user allows a host
   at the terminal, is named for the run's Pod and a digest of its namespace, as
   `gr8-claude-ab12c-<12 hex>`, not the Pod's name alone (podster-g4nm.39). The policy

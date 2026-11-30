@@ -173,7 +173,8 @@ func leftRunning(pod *corev1.Pod) {
 func cleanUpRun(clientset kubernetes.Interface, namespace, name string) {
 	deleteAllowPolicy(clientset, namespace, name)
 	deleteLegacyAllowPolicy(clientset, namespace, name)
-	deleteRunSandboxProfile(clientset, name)
+	deleteRunSandboxProfile(clientset, namespace, name)
+	deleteLegacyRunSandboxProfile(clientset, namespace, name)
 	deletePod(clientset, &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name}})
 }
 

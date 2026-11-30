@@ -130,13 +130,26 @@ func RunSecurityProfile(namespace, pod string, credentials []PolicyCredential, e
 	}
 }
 
+// RunProfileName is the name of the SandboxProfile for the run in the Pod named pod
+// in namespace: the Pod's name and a digest of its namespace, since the profile is
+// cluster-scoped and a Pod's name is unique only in its namespace (podster-g4nm.42).
+// The Pod's LabelRunProfile carries it, so it stays a label value.
+func RunProfileName(namespace, pod string) string {
+	name := AllowPolicyName(namespace, pod)
+	if len(name) > 63 {
+		digest := name[len(name)-12:]
+		name = strings.TrimRight(pod[:63-len(digest)-1], "-.") + "-" + digest
+	}
+	return name
+}
+
 // RunSandboxProfile is the SandboxProfile carrying a policy's egress block for the
 // run of command in the Pod named pod in namespace alone; the node prefers it to any
 // other. It names its namespace, as the server requires of a gr8 user's (podster-tcr8).
 func RunSandboxProfile(namespace, pod, command string, egress map[string]any) map[string]any {
 	return map[string]any{
 		"apiVersion": "gr8.gr8s.io/v1alpha1", "kind": "SandboxProfile",
-		"metadata": map[string]any{"name": pod, "labels": map[string]any{LabelManagedBy: "gr8", LabelRun: pod}},
+		"metadata": map[string]any{"name": RunProfileName(namespace, pod), "labels": map[string]any{LabelManagedBy: "gr8", LabelRun: pod}},
 		"spec": map[string]any{"commands": []any{command}, "run": pod, "egress": egress,
 			"namespaceSelector": map[string]any{"matchLabels": map[string]any{"kubernetes.io/metadata.name": namespace}}},
 	}
@@ -270,8 +283,36 @@ func postObject(ctx context.Context, clientset kubernetes.Interface, collection 
 	return nil
 }
 
-func deleteRunSandboxProfile(clientset kubernetes.Interface, pod string) {
+func deleteRunSandboxProfile(clientset kubernetes.Interface, namespace, pod string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = clientset.Discovery().RESTClient().Delete().AbsPath(sandboxProfiles, pod).Do(ctx).Error()
+	_ = clientset.Discovery().RESTClient().Delete().AbsPath(sandboxProfiles, RunProfileName(namespace, pod)).Do(ctx).Error()
+}
+
+// deleteLegacyRunSandboxProfile deletes the SandboxProfile an older gr8 named as the
+// Pod, only when it is this run's: its spec.run names the Pod and it selects namespace.
+// Another user's run of the same name had a profile of the same name.
+func deleteLegacyRunSandboxProfile(clientset kubernetes.Interface, namespace, pod string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	rest := clientset.Discovery().RESTClient()
+	raw, err := rest.Get().AbsPath(sandboxProfiles, pod).DoRaw(ctx)
+	if err != nil {
+		return
+	}
+	var profile struct {
+		Metadata struct{ UID string }
+		Spec     struct {
+			Run               string
+			NamespaceSelector struct{ MatchLabels map[string]string }
+		}
+	}
+	if json.Unmarshal(raw, &profile) != nil || profile.Metadata.UID == "" ||
+		profile.Spec.Run != pod || profile.Spec.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != namespace {
+		return
+	}
+	uid := types.UID(profile.Metadata.UID)
+	body, _ := json.Marshal(metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}})
+	_ = rest.Delete().AbsPath(sandboxProfiles, pod).Body(body).
+		SetHeader("Content-Type", "application/json").Do(ctx).Error()
 }
