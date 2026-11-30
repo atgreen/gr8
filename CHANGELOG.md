@@ -7,6 +7,13 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Fixed
+
+- `gr8 claude` allows `downloads.claude.ai`, which Claude Code fetches from on its
+  first start. gr8 asked about it, and its prompt took the first keys typed to
+  Claude. A login in `~/.config/gr8/logins.yaml` names such hosts in `allow`; they
+  get no token.
+
 ## [v0.1.2] — 2026-11-29
 
 ### Added

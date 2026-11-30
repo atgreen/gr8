@@ -52,6 +52,10 @@ type Login struct {
 	Inject      LoginInject `json:"inject"`
 	// Refresh is the token endpoint; without it the token is used as it stands.
 	Refresh *LoginRefresh `json:"refresh,omitempty"`
+	// Allow are other hosts the tool reaches, which get no token. Claude Code's first
+	// start fetches from downloads.claude.ai, and gr8's prompt for it took the keys
+	// typed next.
+	Allow []string `json:"allow,omitempty"`
 }
 
 // LoginInject says where the access token goes, and how.
@@ -78,6 +82,7 @@ var presetLogins = map[string]Login{
 		ExpiresAt:    "claudeAiOauth/expiresAt",
 		Inject:       LoginInject{Hosts: []string{"api.anthropic.com"}},
 		Refresh:      &LoginRefresh{Hosts: []string{"platform.claude.com"}, Path: "/v1/oauth/token"},
+		Allow:        []string{"downloads.claude.ai"},
 	},
 	// Codex signed in with ChatGPT: its requests go to chatgpt.com/backend-api with
 	// the access token, and it refreshes at auth.openai.com. auth.json records no
@@ -148,7 +153,7 @@ func (login Login) validate(name string) error {
 	default:
 		return fmt.Errorf("login %s: expiresUnit is milliseconds, seconds or rfc3339", name)
 	}
-	for _, host := range append(append([]string{}, login.Inject.Hosts...), login.refreshHosts()...) {
+	for _, host := range login.Hosts() {
 		if !policyHost.MatchString(host) {
 			return fmt.Errorf("login %s: %q is not a hostname", name, host)
 		}
@@ -177,7 +182,7 @@ func (login Login) refreshHosts() []string {
 
 // Hosts are every host the login's token goes to or is refreshed at.
 func (login Login) Hosts() []string {
-	return append(append([]string{}, login.Inject.Hosts...), login.refreshHosts()...)
+	return slices.Concat(login.Inject.Hosts, login.refreshHosts(), login.Allow)
 }
 
 // SignInHosts are the hosts of command's logins that it doesn't carry: allowed before
