@@ -13,6 +13,11 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+// AgentSocket is where a gr8s node's signing agent listens, on the host and so in
+// the sandbox: who connects is the kernel's word, and only a Pod a SigningKey
+// selects is answered.
+const AgentSocket = "/run/gr8s/ssh-agent.sock"
+
 // Config is what "gr8 launch" is asked to run.
 type Config struct {
 	Cwd  string
@@ -30,12 +35,16 @@ type Config struct {
 	// Sockets are the host's Wayland and audio sockets, bound at the same paths in
 	// the sandbox's fresh /run (podster-wv1w.15).
 	Sockets []string
+	// Agent is AgentSocket when the command signs through the node's agent with a
+	// SigningKey it never holds (gr8s podster-0ii.4), bound at the same path; else "".
+	Agent   string
 	Env     []string
 	Command []string
 }
 
 // ParseArgs parses launch's arguments: --cwd DIR, then any of --home DIR,
-// --ro PATH, --rw PATH, --socket PATH and --env NAME=VALUE, then -- and the command.
+// --ro PATH, --rw PATH, --socket PATH, --agent PATH and --env NAME=VALUE, then -- and
+// the command.
 func ParseArgs(args []string) (Config, error) {
 	var config Config
 	for len(args) > 0 {
@@ -70,6 +79,11 @@ func ParseArgs(args []string) (Config, error) {
 				return Config{}, fmt.Errorf("--socket must be in a user's runtime directory, not %q", value)
 			}
 			config.Sockets = append(config.Sockets, value)
+		case "--agent":
+			if value != AgentSocket {
+				return Config{}, fmt.Errorf("--agent must be %s, not %q", AgentSocket, value)
+			}
+			config.Agent = value
 		case "--env":
 			config.Env = append(config.Env, value)
 		default:

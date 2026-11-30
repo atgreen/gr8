@@ -60,6 +60,9 @@ type Options struct {
 	PlaceholderFiles []string
 	// policyFile is the policy file this run uses, when it has one.
 	policyFile *PolicyFile
+	// signingKey is the public half of the key a signingKey credential signs with
+	// through the node's agent, or "".
+	signingKey string
 	// hidden are the paths Hide and the policy's hide name, found at the start.
 	hidden []string
 }
@@ -482,6 +485,16 @@ func loadPolicy(options *Options, home, cwd string) (*Policy, []string, error) {
 				return nil, nil, fmt.Errorf("%s: %w", credential.From, err)
 			}
 		}
+		if credential.Kind == CredentialSigningKey {
+			if options.signingKey, err = SigningPublicKey(value); err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", credential.From, err)
+			}
+			// The sandbox sees this host's /, so the node's agent is here or nowhere.
+			if !isSocket(sandbox.AgentSocket) {
+				return nil, nil, fmt.Errorf("%s: a signingKey needs the node's signing agent at %s, which this "+
+					"host's gr8s doesn't serve (it came with SigningKey, podster-0ii.4)", credential.From, sandbox.AgentSocket)
+			}
+		}
 		values = append(values, value)
 		options.Allow = append(options.Allow, credential.Hosts...)
 	}
@@ -568,6 +581,12 @@ func launchFlags(options Options) []string {
 	}
 	for _, entry := range desktop.Env {
 		flags = append(flags, "--env", entry)
+	}
+	if options.signingKey != "" {
+		flags = append(flags, "--agent", sandbox.AgentSocket)
+		for _, entry := range SigningEnv(options.signingKey) {
+			flags = append(flags, "--env", entry)
+		}
 	}
 	return append(flags, "--trust", TrustMount+"/"+TrustFile)
 }

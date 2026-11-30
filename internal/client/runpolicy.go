@@ -40,6 +40,26 @@ func RunSecurityProfile(namespace, pod string, credentials []PolicyCredential, e
 			hosts[j] = host
 		}
 		match := map[string]any{"domains": hosts, "schemes": []any{"https"}}
+		if credential.Kind == CredentialSigningKey {
+			// For no host: the node's agent signs with it for this Pod alone.
+			signingKey := map[string]any{}
+			if len(credential.Namespaces) > 0 {
+				namespaces := make([]any, len(credential.Namespaces))
+				for j, namespace := range credential.Namespaces {
+					namespaces[j] = namespace
+				}
+				signingKey["namespaces"] = namespaces
+			}
+			rules = append(rules, map[string]any{
+				"name": fmt.Sprintf("credential-%d", i),
+				"actions": map[string]any{"tokenTransformation": map[string]any{
+					"type": "SigningKey", "failStrategy": "Block",
+					"credentialRef": map[string]any{"secret": map[string]any{"name": CredentialSecretName(pod, i)}},
+					"signingKey":    signingKey,
+				}},
+			})
+			continue
+		}
 		if !credential.carriesStandIn() {
 			transformation := map[string]any{
 				"type": "ClientCertificate", "failStrategy": "Block",
@@ -165,6 +185,10 @@ func credentialSecret(pod *corev1.Pod, i int, credential PolicyCredential, value
 		}
 		secret.Type = corev1.SecretTypeSSHAuth
 		secret.StringData = map[string]string{corev1.SSHAuthPrivateKey: key, "known_hosts": knownHosts}
+	}
+	if credential.Kind == CredentialSigningKey {
+		secret.Type = corev1.SecretTypeSSHAuth
+		secret.StringData = map[string]string{corev1.SSHAuthPrivateKey: value}
 	}
 	if standIn != "" {
 		// The proxy swaps this credential in where a request carries its stand-in
