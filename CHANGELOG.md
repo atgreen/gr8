@@ -7,6 +7,8 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+## [v0.1.4] — 2026-11-30
+
 ### Added
 
 - A policy credential of `kind: signingKey` is a key the sandbox's git signs commits
@@ -15,6 +17,13 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   `gpg.format=ssh`, `user.signingkey` and `commit.gpgsign` in its environment;
   `namespaces` (git by default) says what it may sign. gr8 refuses it when the
   host's gr8s serves no signing agent (podster-0ii.4).
+
+### Changed
+
+- The agent's context says its commits may be signed through gr8's agent with a key
+  it never sees, and to report a failed signature rather than commit unsigned.
+- gr8 needs, and its release carries, gr8s 1.37.2+gr8s.13, which brings the
+  SigningKey rule and the node's signing agent.
 
 ## [v0.1.3] — 2026-11-30
 
@@ -186,7 +195,8 @@ Fixes from a security review of this release (podster-1gmg):
   `$KUBECONFIG`, not after: a `$KUBECONFIG` for some other cluster no longer sends
   gr8's runs there.
 
-[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.4...HEAD
+[v0.1.4]: https://github.com/atgreen/gr8/compare/v0.1.3...v0.1.4
 [v0.1.3]: https://github.com/atgreen/gr8/compare/v0.1.2...v0.1.3
 [v0.1.2]: https://github.com/atgreen/gr8/compare/v0.1.1...v0.1.2
 [v0.1.1]: https://github.com/atgreen/gr8/compare/v0.1.0...v0.1.1
