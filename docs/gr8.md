@@ -49,7 +49,7 @@ On a machine with the package installed, run gr8:
 $ gr8 claude
 gr8: making this machine a gr8s node: sudo systemctl enable --now gr8s-server
 [sudo] password for you:
-gr8: waiting for this machine's node to be Ready
+gr8: waiting for gr8s to be ready to run sandboxes
 gr8: ready; your kubeconfig is /home/you/.config/gr8/kubeconfig
 ```
 
@@ -143,7 +143,7 @@ gr8 [flags] COMMAND [ARG...]
 | `-v` | Report the Pod and policy gr8 creates. |
 
 gr8 exits with the command's own exit status. Status 126 means gr8 could not
-run the command at all, for example because the Pod did not start; 127 means the
+run the command at all, for example because the sandbox did not start; 127 means the
 command was not found.
 
 Each run's Pod is named `gr8-COMMAND-SUFFIX`. It is labelled
@@ -829,8 +829,12 @@ Kubernetes v1.37 `certified-conformance` selection
 | `403` with "carries a gr8 stand-in credential" | The request sent a stand-in to a host or path no rule injects for. The body names where the credential is bound. |
 | `421 Misdirected Request` | The request's `Host` differs from the name it connected to. |
 | A TLS handshake error to an allowed host | The client doesn't trust the egress CA, or pins certificates. Use `passthroughHosts`. |
-| `gr8: Pod ... did not start` | The node is not ready, or the `gr8` namespace's Pod Security level is not `privileged`. gr8 creates that namespace with it. |
-| `no node has an address of this host` | No gr8s agent runs here. Start one, or name a node with `--node`. |
+| `gr8: the sandbox didn't start within 2 minutes` | The node is not ready, or the `gr8` namespace's Pod Security level is not `privileged`. gr8 creates that namespace with it. `gr8 -v` shows the Pod's state. |
+| `gr8s doesn't run sandboxes on this machine` | No gr8s node has this host's address. Run `gr8 --setup`, or name a node with `--node`. |
+| `can't reach gr8s` | gr8s-server isn't running, or the kubeconfig names an address it doesn't serve. `gr8 -v` shows the connection error. |
+
+Errors name the sandbox, not the Pod, node or API call behind it; `gr8 -v` adds
+that detail on a `gr8: in detail:` line.
 
 For the design and security model, see
 [design-agent-egress.md](https://github.com/atgreen/gr8s/blob/main/docs/design-agent-egress.md).

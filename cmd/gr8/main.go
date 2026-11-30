@@ -74,7 +74,7 @@ func run() int {
 	flags.StringVar(&options.Policy, "policy", "", "the policy `FILE`, or a name in ~/.config/gr8/policies (default: the command's own)")
 	flags.StringVar(&options.CPU, "cpu", "", "the command's CPUs, e.g. 4 or 500m (default: 1, up to half the node's)")
 	flags.StringVar(&options.Memory, "memory", "", "the command's memory, e.g. 8Gi (default: 1Gi, up to half the node's)")
-	flags.BoolVar(&options.Verbose, "v", false, "report the Pod gr8 creates")
+	flags.BoolVar(&options.Verbose, "v", false, "report the Pod gr8 creates, and the Pod, node and gr8s detail behind an error")
 	flags.StringVar(&login, "login", "", "move the `NAME`d login (claude, codex, or one in ~/.config/gr8/logins.yaml) into the cluster")
 	flags.StringVar(&logout, "logout", "", "remove the `NAME`d login from the cluster")
 	flags.BoolVar(&logins, "logins", false, "list the logins gr8 knows and which are stored")
@@ -118,7 +118,7 @@ func run() int {
 	}
 	if setup {
 		if err := client.Setup(home); err != nil {
-			fmt.Fprintf(os.Stderr, "gr8 --setup: %v\n", err)
+			fmt.Fprintf(os.Stderr, "gr8 --setup: %s\n", client.Explain(err, options.Verbose))
 			return 1
 		}
 		if flags.NArg() == 0 && login == "" && logout == "" && !logins && attach == "" && !sessions {
@@ -131,14 +131,14 @@ func run() int {
 	switch {
 	case login != "":
 		if err := client.StoreLogin(options.Kubeconfig, options.Namespace, login); err != nil {
-			fmt.Fprintf(os.Stderr, "gr8 --login %s: %v\n", login, err)
+			fmt.Fprintf(os.Stderr, "gr8 --login %s: %s\n", login, client.Explain(err, options.Verbose))
 			return 1
 		}
 		fmt.Printf("gr8: %s's login is in the cluster; sandboxed runs of it hold stand-in tokens\n", login)
 		return 0
 	case logout != "":
 		if err := client.RemoveLogin(options.Kubeconfig, options.Namespace, logout); err != nil {
-			fmt.Fprintf(os.Stderr, "gr8 --logout %s: %v\n", logout, err)
+			fmt.Fprintf(os.Stderr, "gr8 --logout %s: %s\n", logout, client.Explain(err, options.Verbose))
 			return 1
 		}
 		fmt.Printf("gr8: %s's login is gone from the cluster (its own file on this host is untouched)\n", logout)
@@ -146,14 +146,14 @@ func run() int {
 	case attach != "":
 		status, err := client.Attach(options.Kubeconfig, options.Namespace, attach)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "gr8 --attach %s: %v\n", attach, err)
+			fmt.Fprintf(os.Stderr, "gr8 --attach %s: %s\n", attach, client.Explain(err, options.Verbose))
 			return sandbox.ExitCannotRun
 		}
 		return status
 	case sessions:
 		lines, err := client.Sessions(options.Kubeconfig, options.Namespace)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "gr8 --sessions: %v\n", err)
+			fmt.Fprintf(os.Stderr, "gr8 --sessions: %s\n", client.Explain(err, options.Verbose))
 			return 1
 		}
 		for _, line := range lines {
@@ -163,7 +163,7 @@ func run() int {
 	case logins:
 		lines, err := client.ListLogins(options.Kubeconfig, options.Namespace)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "gr8 --logins: %v\n", err)
+			fmt.Fprintf(os.Stderr, "gr8 --logins: %s\n", client.Explain(err, options.Verbose))
 			return 1
 		}
 		for _, line := range lines {
@@ -189,7 +189,7 @@ func run() int {
 
 	status, err := client.Run(options)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "gr8: %v\n", err)
+		fmt.Fprintf(os.Stderr, "gr8: %s\n", client.Explain(err, options.Verbose))
 		return sandbox.ExitCannotRun
 	}
 	return status

@@ -220,11 +220,11 @@ func createPolicyCredentials(ctx context.Context, clientset kubernetes.Interface
 			return err
 		}
 		if _, err := clientset.CoreV1().Secrets(pod.Namespace).Create(ctx, secret, metav1.CreateOptions{}); err != nil {
-			return fmt.Errorf("storing credential %d: %w", i, err)
+			return clusterTrouble(fmt.Sprintf("store the policy's credential %d", i), err)
 		}
 	}
 	return postObject(ctx, clientset, fmt.Sprintf(securityProfiles, pod.Namespace),
-		RunSecurityProfile(pod.Namespace, pod.Name, credentials, loginRules...), "the SecurityProfile")
+		RunSecurityProfile(pod.Namespace, pod.Name, credentials, loginRules...), "the policy's credentials")
 }
 
 // adoptPolicyCredentials makes the run's Pod own its credentials' Secrets and
@@ -265,7 +265,7 @@ func postObject(ctx context.Context, clientset kubernetes.Interface, collection 
 	err = clientset.Discovery().RESTClient().Post().AbsPath(collection).
 		Body(body).SetHeader("Content-Type", "application/json").Do(ctx).Error()
 	if err != nil {
-		return fmt.Errorf("creating %s: %w", what, err)
+		return clusterTrouble("apply "+what, err)
 	}
 	return nil
 }

@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -64,7 +63,7 @@ func createAllowPolicy(ctx context.Context, clientset kubernetes.Interface, name
 	err = clientset.Discovery().RESTClient().Post().AbsPath(clusterNetworkPolicies).
 		Body(body).SetHeader("Content-Type", "application/json").Do(ctx).Error()
 	if err != nil {
-		return fmt.Errorf("creating the --allow ClusterNetworkPolicy: %w", err)
+		return clusterTrouble("allow the sandbox to reach "+strings.Join(names, ", "), err)
 	}
 	return nil
 }

@@ -219,7 +219,7 @@ func Setup(home string) error {
 	if err := os.Rename(temporary, path); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "gr8: waiting for this machine's node to be Ready")
+	fmt.Fprintln(os.Stderr, "gr8: waiting for gr8s to be ready to run sandboxes")
 	_, clientset, err := clients(path)
 	if err != nil {
 		return err
@@ -272,7 +272,7 @@ func waitForLocalNode(ctx context.Context, clientset kubernetes.Interface) error
 		}
 		select {
 		case <-ctx.Done():
-			return errors.New("this machine's node did not become Ready; see journalctl -u gr8s-server")
+			return errors.New("gr8s didn't become ready to run sandboxes; journalctl -u gr8s-server says why")
 		case <-time.After(2 * time.Second):
 		}
 	}
