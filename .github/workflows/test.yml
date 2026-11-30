@@ -80,3 +80,122 @@ jobs:
           GR8_NO_START=1 sh install.sh
           dpkg -s gr8 gr8s >/dev/null
           gr8s version
+
+  end-to-end:
+    name: End to end on the pinned gr8s
+    # ubuntu-24.04 has passwordless sudo, systemd, cgroup v2 and a 6.8+ kernel
+    # with Landlock and TCX eBPF, which gr8s's node and gr8's sandbox need.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install nfpm 2.48.0
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors -o /tmp/nfpm.tar.gz \
+            https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_x86_64.tar.gz
+          echo "6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750  /tmp/nfpm.tar.gz" | sha256sum -c -
+          sudo tar -C /usr/local/bin -xzf /tmp/nfpm.tar.gz nfpm
+      - name: Build this change's gr8 DEB
+        run: make packages VERSION=v0.0.0
+      # The gr8s this change will ship with: the release releng/gr8s-release names.
+      - name: Download the pinned gr8s DEB
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$(cat releng/gr8s-release)" -R atgreen/gr8s -D gr8s-release \
+            -p 'gr8s_*_amd64.deb' -p SHA256SUMS
+          cd gr8s-release
+          grep -E '[[:space:]]\*?gr8s_[^ ]*_amd64\.deb$' SHA256SUMS | sha256sum -c -
+      - name: Install gr8 and gr8s
+        run: |
+          sudo apt-get install -y ./gr8s-release/gr8s_*_amd64.deb ./build/release/gr8_0.0.0-1_amd64.deb
+          test "$(gr8 --version)" = v0.0.0
+          gr8s version
+      # Ubuntu 24.04's AppArmor refuses unprivileged user namespaces to
+      # unconfined programs, and gr8's launcher makes one in the sandbox Pod
+      # (CLONE_NEWUSER|CLONE_NEWNS), failing with "creating the sandbox
+      # namespaces: fork/exec /proc/self/exe: permission denied". Ubuntu's
+      # documented switch turns the restriction off.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: gr8 --setup starts gr8s and saves this user's credential
+        run: |
+          gr8 --setup </dev/null
+          test -s ~/.config/gr8/kubeconfig
+          systemctl is-active gr8s-server
+
+      # Each check runs from a project directory of its own, as a user would.
+      - name: Prepare a project directory
+        run: |
+          # outside is the user's own directory, beyond the working directory but
+          # under /opt, which the sandbox sees: only Landlock keeps the command
+          # from writing it.
+          project=$RUNNER_TEMP/project outside=/opt/gr8-e2e-outside
+          mkdir -p "$project"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" "$outside"
+          echo "PROJECT=$project" >> "$GITHUB_ENV"
+          echo "OUTSIDE=$outside" >> "$GITHUB_ENV"
+
+      - name: gr8 runs a command and returns its output and status
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          out=$(gr8 sh -c 'echo ok' </dev/null)
+          test "$out" = ok || { echo "expected 'ok', got: $out"; exit 1; }
+          set +e; gr8 sh -c 'exit 7' </dev/null; status=$?; set -e
+          test "$status" -eq 7 || { echo "expected exit status 7, got $status"; exit 1; }
+
+      - name: The sandbox writes the working directory and nothing outside it
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          gr8 sh -c 'echo inside > inside.txt' </dev/null
+          test "$(cat inside.txt)" = inside
+          set +e
+          gr8 sh -c "test -d '$OUTSIDE' || exit 3; echo escaped > '$OUTSIDE/escaped.txt'" </dev/null 2>err.txt
+          status=$?
+          set -e
+          cat err.txt
+          test "$status" -ne 3 || { echo "the sandbox can't see $OUTSIDE, so this proves nothing"; exit 1; }
+          test "$status" -ne 0 || { echo "the sandbox wrote $OUTSIDE, outside its working directory"; exit 1; }
+          grep -q 'Permission denied' err.txt
+          test ! -e "$OUTSIDE/escaped.txt"
+          if gr8 sh -c "echo escaped > \"\$(getent passwd \$(id -u) | cut -d: -f6)/escaped.txt\"" </dev/null; then
+            test ! -e ~/escaped.txt || { echo "the sandbox wrote the real home directory"; exit 1; }
+          fi
+          test ! -e ~/escaped.txt
+
+      - name: A host the policy doesn't allow is refused until --allow
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          if gr8 curl -fsS --max-time 30 -o /dev/null https://example.com/ </dev/null; then
+            echo "the sandbox reached example.com without --allow"; exit 1
+          fi
+          gr8 --allow example.com curl -fsS --max-time 60 https://example.com/ </dev/null > page.html
+          grep -q 'Example Domain' page.html
+
+      - name: kubectl in the run works in the run's own namespace
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          command -v kubectl
+          gr8 sh -c '
+            set -e
+            namespace=$(kubectl config view --minify -o jsonpath="{..namespace}")
+            echo "namespace: $namespace"
+            case $namespace in run-*) ;; *) echo "not a run namespace"; exit 1 ;; esac
+            kubectl get pods
+            test "$(kubectl auth can-i list pods)" = yes
+            if kubectl get pods -n kube-system; then echo "the run can list kube-system"; exit 1; fi
+          ' </dev/null
+
+      - name: gr8s's state on failure
+        if: failure()
+        run: |
+          sudo systemctl status gr8s-server --no-pager || true
+          sudo journalctl -u gr8s-server --no-pager -n 300 || true
+          KUBECONFIG=~/.config/gr8/kubeconfig kubectl get pods -A -o wide || true
+          sudo dmesg | tail -n 50 || true
