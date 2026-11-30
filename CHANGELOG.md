@@ -7,6 +7,8 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+## [v0.1.3] — 2026-11-30
+
 ### Added
 
 - A policy credential of `kind: clientCertificate` is a certificate, from `from`, and
@@ -29,8 +31,9 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 - A stand-in is `gr8_` and 32 hex digits, after the credential's `prefix`, and
   unique to the run, as KeyFence's are, in place of `gr8s-injected-`
   (podster-wv1w.30).
-- These need gr8s with podster-wv1w.30, .31, .32 and .36, and its SecurityProfile
-  admission fix (podster-wv1w.37).
+- gr8 needs, and its release carries, gr8s 1.37.2+gr8s.12, which brings client
+  certificates, SSH keys through its `gr8s-ssh` bastion, the new stand-ins and the
+  SecurityProfile admission they need.
 
 ### Fixed
 
@@ -171,7 +174,8 @@ Fixes from a security review of this release (podster-1gmg):
   `$KUBECONFIG`, not after: a `$KUBECONFIG` for some other cluster no longer sends
   gr8's runs there.
 
-[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.3...HEAD
+[v0.1.3]: https://github.com/atgreen/gr8/compare/v0.1.2...v0.1.3
 [v0.1.2]: https://github.com/atgreen/gr8/compare/v0.1.1...v0.1.2
 [v0.1.1]: https://github.com/atgreen/gr8/compare/v0.1.0...v0.1.1
 [v0.1.0]: https://github.com/atgreen/gr8/releases/tag/v0.1.0
