@@ -40,6 +40,17 @@ func RunSecurityProfile(namespace, pod string, credentials []PolicyCredential, e
 			hosts[j] = host
 		}
 		match := map[string]any{"domains": hosts, "schemes": []any{"https"}}
+		if credential.Kind == CredentialClientCertificate {
+			rules = append(rules, map[string]any{
+				"name":  fmt.Sprintf("credential-%d", i),
+				"match": []any{match},
+				"actions": map[string]any{"tokenTransformation": map[string]any{
+					"type": "ClientCertificate", "failStrategy": "Block",
+					"credentialRef": map[string]any{"secret": map[string]any{"name": CredentialSecretName(pod, i)}},
+				}},
+			})
+			continue
+		}
 		if len(credential.Paths) > 0 {
 			var paths []any
 			for _, path := range credential.Paths {
@@ -111,6 +122,36 @@ func StandInExpiry(ttl string, now time.Time) string {
 	return now.Add(duration).UTC().Format("2006-01-02T15:04:05Z")
 }
 
+// credentialSecret is the Secret holding a run's i-th credential, value, annotated
+// with its stand-in and any expiry; a client certificate's is a kubernetes.io/tls
+// Secret (podster-wv1w.32).
+func credentialSecret(pod *corev1.Pod, i int, credential PolicyCredential, value, standIn string,
+	now time.Time) (*corev1.Secret, error) {
+	secret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: CredentialSecretName(pod.Name, i), Namespace: pod.Namespace,
+			Labels: map[string]string{LabelManagedBy: "gr8", LabelRun: pod.Name}},
+		Type:       corev1.SecretTypeOpaque,
+		StringData: map[string]string{"token": value},
+	}
+	if credential.Kind == CredentialClientCertificate {
+		certificates, key, err := ClientCertificatePEM(value)
+		if err != nil {
+			return nil, fmt.Errorf("credential %d: %w", i, err)
+		}
+		secret.Type = corev1.SecretTypeTLS
+		secret.StringData = map[string]string{corev1.TLSCertKey: certificates, corev1.TLSPrivateKeyKey: key}
+	}
+	if standIn != "" {
+		// The proxy swaps this credential in where a request carries its stand-in
+		// (podster-wv1w.27).
+		secret.Annotations = map[string]string{AnnotationStandIn: standIn}
+		if expires := StandInExpiry(credential.TTL, now); expires != "" {
+			secret.Annotations[AnnotationStandInExpires] = expires
+		}
+	}
+	return secret, nil
+}
+
 // createPolicyCredentials creates a Secret holding each of values, annotated with
 // its stand-in, and the SecurityProfile injecting them for the Pod pod will be. They
 // come before the Pod: a node receives a Secret with the assignment of the Pod that
@@ -121,19 +162,13 @@ func createPolicyCredentials(ctx context.Context, clientset kubernetes.Interface
 		return nil
 	}
 	for i, value := range values {
-		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: CredentialSecretName(pod.Name, i), Namespace: pod.Namespace,
-				Labels: map[string]string{LabelManagedBy: "gr8", LabelRun: pod.Name}},
-			Type:       corev1.SecretTypeOpaque,
-			StringData: map[string]string{"token": value},
-		}
+		standIn := ""
 		if i < len(standIns) {
-			// The proxy swaps this credential in where a request carries its stand-in
-			// (podster-wv1w.27).
-			secret.Annotations = map[string]string{AnnotationStandIn: standIns[i]}
-			if expires := StandInExpiry(credentials[i].TTL, time.Now()); expires != "" {
-				secret.Annotations[AnnotationStandInExpires] = expires
-			}
+			standIn = standIns[i]
+		}
+		secret, err := credentialSecret(pod, i, credentials[i], value, standIn, time.Now())
+		if err != nil {
+			return err
 		}
 		if _, err := clientset.CoreV1().Secrets(pod.Namespace).Create(ctx, secret, metav1.CreateOptions{}); err != nil {
 			return fmt.Errorf("storing credential %d: %w", i, err)

@@ -504,6 +504,22 @@ ends it sooner (`ttl: 30m`); gr8 records the time on the Secret (annotation
 These stand-ins need a gr8s that knows the `gr8_` form (podster-wv1w.30); an older one
 overwrites the credential's `header` on every matching request instead.
 
+A credential of `kind: clientCertificate` is a client certificate the proxy presents
+on the TLS handshake with its `hosts`, for a server that wants mutual TLS:
+
+```yaml
+credentials:
+- kind: clientCertificate
+  from: file:~/.config/acme/client.crt   # the PEM chain, and the key too if keyFrom is left out
+  keyFrom: file:~/.config/acme/client.key
+  hosts: [mtls.acme.example]
+```
+
+gr8 stores it as a `kubernetes.io/tls` Secret for the run, and the sandbox holds
+nothing for it, so it takes no `env`, `prefix`, `ttl`, `paths` or `methods`: a
+certificate covers the whole connection. Keep the files outside the project, where the
+sandbox can't read them.
+
 A Secret without a recorded stand-in, such as a login's or one a SecurityProfile you
 wrote names, works by rule instead: the proxy overwrites the named header on every
 matching request with the real value.
