@@ -348,8 +348,32 @@ func TestAnSSHKeyGoesToTheBastion(t *testing.T) {
 			t.Errorf("%s was accepted", bad)
 		}
 	}
-	if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
-		"  - {from: env:A, hosts: [h.example], user: git}\n")); err == nil {
-		t.Error("a token with a user was accepted")
+	for _, bad := range []string{"{from: env:A, hosts: [h.example], user: git}",
+		"{from: env:A, hosts: [h.example], ports: [22]}",
+		"{kind: clientCertificate, from: file:c, hosts: [h.example], ports: [443]}"} {
+		if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n  - " +
+			bad + "\n")); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}
+
+func TestAnSSHKeyMayNameItsPorts(t *testing.T) {
+	// podster-wv1w.36: GitHub's SSH also answers on ssh.github.com:443.
+	policy, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
+		"  - {kind: sshKey, from: file:k, hosts: [ssh.github.com], ports: [443, 22]}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := RunSecurityProfile("gr8", "p", policy.Spec.valueCredentials())["spec"].(map[string]any)["rules"].([]any)[0]
+	transformation := rule.(map[string]any)["actions"].(map[string]any)["tokenTransformation"].(map[string]any)
+	if !reflect.DeepEqual(transformation["sshKey"], map[string]any{"ports": []any{443, 22}}) {
+		t.Errorf("sshKey %v", transformation["sshKey"])
+	}
+	for _, bad := range []string{"[0]", "[65536]", "[22, 22]", "[]"} {
+		if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
+			"  - {kind: sshKey, from: file:k, hosts: [h.example], ports: " + bad + "}\n")); err == nil {
+			t.Errorf("ports %s was accepted", bad)
+		}
 	}
 }

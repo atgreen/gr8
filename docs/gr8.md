@@ -530,6 +530,7 @@ credentials:
   hosts: [github.com]
   user: git                               # who to log in as; the sandbox's ssh user when left out
   # knownHostsFrom: file:~/.ssh/known_hosts (the default)
+  # ports: [22] (the default); ssh.github.com also answers on [443]
 ```
 
 A run's `ssh github.com COMMAND`, as git runs, reaches the egress proxy, which hands it
@@ -538,7 +539,10 @@ signs; gr8 adds the CA as an `@cert-authority` to the sandbox's ssh, through a
 `00-gr8.conf` in its `/etc/ssh/ssh_config.d`. It logs in to github.com with the key
 only once github.com's key matches one in your `known_hosts`, so add it there first
 (`ssh-keyscan github.com >> ~/.ssh/known_hosts`). Only commands are bridged, not an
-interactive shell, and a key protected by a passphrase can't be used.
+interactive shell, and a key protected by a passphrase can't be used. On a port other
+than 22, the host's entry in `known_hosts` is `[host]:port`, as
+`ssh-keyscan -p 443 ssh.github.com` writes it. A connection on a port the credential
+doesn't list is relayed as is, without the key.
 
 A Secret without a recorded stand-in, such as a login's or one a SecurityProfile you
 wrote names, works by rule instead: the proxy overwrites the named header on every

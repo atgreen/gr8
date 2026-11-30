@@ -53,6 +53,13 @@ func RunSecurityProfile(namespace, pod string, credentials []PolicyCredential, e
 				if credential.User != "" {
 					sshKey["user"] = credential.User
 				}
+				if len(credential.Ports) > 0 {
+					ports := make([]any, len(credential.Ports))
+					for j, port := range credential.Ports {
+						ports[j] = port
+					}
+					sshKey["ports"] = ports
+				}
 				transformation["sshKey"] = sshKey
 			}
 			rules = append(rules, map[string]any{
