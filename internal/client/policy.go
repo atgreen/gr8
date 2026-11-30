@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -112,12 +113,14 @@ type PolicyCredential struct {
 	//
 	// Kind sshKey is a key the proxy's SSH bastion logs in to Hosts with
 	// (podster-wv1w.31): From holds it, KnownHostsFrom the hosts' known keys
-	// (default file:~/.ssh/known_hosts), and User who to log in as (the sandbox's
-	// when empty). The sandbox gets nothing for it either.
+	// (default file:~/.ssh/known_hosts), User who to log in as (the sandbox's
+	// when empty), and Ports the hosts' SSH ports (22 when empty, podster-wv1w.36).
+	// The sandbox gets nothing for it either.
 	Kind           string `json:"kind,omitempty"`
 	KeyFrom        string `json:"keyFrom,omitempty"`
 	KnownHostsFrom string `json:"knownHostsFrom,omitempty"`
 	User           string `json:"user,omitempty"`
+	Ports          []int  `json:"ports,omitempty"`
 	// Paths and Methods narrow where the credential goes beyond Hosts: path
 	// prefixes, or =PATH for one exact path, and HTTP methods; empty for any.
 	Paths   []string `json:"paths,omitempty"`
@@ -172,8 +175,8 @@ func ParsePolicy(raw []byte) (Policy, error) {
 		}
 		switch credential.Kind {
 		case "":
-			if credential.KeyFrom != "" || credential.KnownHostsFrom != "" || credential.User != "" {
-				return Policy{}, fmt.Errorf("credentials[%d]: keyFrom, knownHostsFrom and user are for a clientCertificate or sshKey", i)
+			if credential.KeyFrom != "" || credential.KnownHostsFrom != "" || credential.User != "" || credential.Ports != nil {
+				return Policy{}, fmt.Errorf("credentials[%d]: keyFrom, knownHostsFrom, user and ports are for a clientCertificate or sshKey", i)
 			}
 		case CredentialClientCertificate, CredentialSSHKey:
 			// It goes on a handshake: nothing for the sandbox to hold, and nothing
@@ -183,8 +186,17 @@ func ParsePolicy(raw []byte) (Policy, error) {
 				return Policy{}, fmt.Errorf("credentials[%d]: a %s takes no env, prefix, ttl, header, template, paths or methods",
 					i, credential.Kind)
 			}
-			if credential.Kind == CredentialClientCertificate && (credential.KnownHostsFrom != "" || credential.User != "") {
-				return Policy{}, fmt.Errorf("credentials[%d]: knownHostsFrom and user are for an sshKey", i)
+			if credential.Kind == CredentialClientCertificate &&
+				(credential.KnownHostsFrom != "" || credential.User != "" || credential.Ports != nil) {
+				return Policy{}, fmt.Errorf("credentials[%d]: knownHostsFrom, user and ports are for an sshKey", i)
+			}
+			if credential.Ports != nil && len(credential.Ports) == 0 {
+				return Policy{}, fmt.Errorf("credentials[%d].ports: lists no port", i)
+			}
+			for j, port := range credential.Ports {
+				if port < 1 || port > 65535 || slices.Contains(credential.Ports[:j], port) {
+					return Policy{}, fmt.Errorf("credentials[%d].ports: %d is not a port, or is listed twice", i, port)
+				}
 			}
 			if credential.Kind == CredentialSSHKey && credential.KeyFrom != "" {
 				return Policy{}, fmt.Errorf("credentials[%d].keyFrom: an sshKey's from is its key", i)
