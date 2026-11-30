@@ -737,17 +737,9 @@ func trustEgressSSH(hostRoot, trust string) error {
 		return err
 	}
 	directory := filepath.Join(hostRoot, trustDirectory, "ssh_config.d")
-	if err := os.MkdirAll(directory, 0o755); err != nil {
+	included, err := copySSHConfig(hostRoot, configDir, directory)
+	if err != nil {
 		return err
-	}
-	entries, _ := os.ReadDir(configDir)
-	for _, entry := range entries {
-		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".conf") {
-			continue
-		}
-		if contents, err := os.ReadFile(filepath.Join(configDir, entry.Name())); err == nil {
-			_ = os.WriteFile(filepath.Join(directory, entry.Name()), contents, 0o644)
-		}
 	}
 	// First, so it is the value ssh takes; the defaults stay in the list.
 	conf := "# gr8: trust the egress proxy's SSH bastion (podster-wv1w.31)\n" +
@@ -755,7 +747,98 @@ func trustEgressSSH(hostRoot, trust string) error {
 	if err := os.WriteFile(filepath.Join(directory, "00-gr8.conf"), []byte(conf), 0o644); err != nil {
 		return err
 	}
-	return bindOver(directory, configDir, true)
+	if err := bindOver(directory, configDir, true); err != nil {
+		return err
+	}
+	for _, file := range included {
+		if err := bindOver(file.copy, file.target, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// An sshInclude is a copy of a file the ssh config Includes, to bind over it.
+type sshInclude struct{ copy, target string }
+
+// copySSHConfig copies configDir's .conf files into directory, following their links
+// as if hostRoot were /, and copies beside it every file they Include, and those
+// Include, that configDir doesn't hold. The copies are the caller's: in the sandbox's
+// user namespace the host's root owns nothing, and ssh refuses an Included file root
+// doesn't own (podster-wv1w.26). It returns the Included copies, each with the file it
+// is to cover.
+func copySSHConfig(hostRoot, configDir, directory string) ([]sshInclude, error) {
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		return nil, err
+	}
+	var pending [][]byte
+	entries, _ := os.ReadDir(configDir)
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".conf") {
+			continue
+		}
+		path, err := ResolveIn(hostRoot, strings.TrimPrefix(filepath.Join(configDir, entry.Name()), hostRoot))
+		if err != nil || !isFile(path) {
+			continue
+		}
+		if contents, err := os.ReadFile(path); err == nil {
+			_ = os.WriteFile(filepath.Join(directory, entry.Name()), contents, 0o644)
+			pending = append(pending, contents)
+		}
+	}
+	includes := filepath.Join(filepath.Dir(directory), "ssh_include")
+	var included []sshInclude
+	seen := map[string]bool{}
+	for len(pending) > 0 {
+		contents := pending[0]
+		pending = pending[1:]
+		for _, pattern := range sshIncludes(contents) {
+			matches, _ := filepath.Glob(filepath.Join(hostRoot, pattern))
+			for _, match := range matches {
+				path, err := ResolveIn(hostRoot, strings.TrimPrefix(match, hostRoot))
+				if err != nil || seen[path] || within(path, configDir) || !isFile(path) {
+					continue
+				}
+				seen[path] = true
+				contents, err := os.ReadFile(path)
+				if err != nil {
+					continue
+				}
+				if err := os.MkdirAll(includes, 0o755); err != nil {
+					return nil, err
+				}
+				copied := filepath.Join(includes, fmt.Sprint(len(included)))
+				if err := os.WriteFile(copied, contents, 0o644); err != nil {
+					return nil, err
+				}
+				included = append(included, sshInclude{copy: copied, target: path})
+				pending = append(pending, contents)
+			}
+		}
+	}
+	return included, nil
+}
+
+// sshIncludes is the paths and patterns the Include lines of an ssh config name, a
+// relative one under /etc/ssh, as for the system's config.
+func sshIncludes(contents []byte) []string {
+	var paths []string
+	for _, line := range strings.Split(string(contents), "\n") {
+		// The keyword ends at whitespace or an =.
+		line = strings.TrimSpace(line)
+		end := strings.IndexAny(line, " \t=")
+		if end < 0 || !strings.EqualFold(line[:end], "Include") {
+			continue
+		}
+		for _, path := range strings.Fields(strings.TrimLeft(line[end:], " \t=")) {
+			path = strings.Trim(path, `"`)
+			if !filepath.IsAbs(path) {
+				path = filepath.Join("/etc/ssh", path)
+			}
+			paths = append(paths, path)
+		}
+	}
+	return paths
 }
 
 // sshCertAuthorityLine is the known_hosts line trusting the ECDSA P-256 CA whose

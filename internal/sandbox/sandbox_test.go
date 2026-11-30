@@ -352,6 +352,68 @@ func TestTheSandboxsSSHTrustsTheEgressCA(t *testing.T) {
 	}
 }
 
+// In the sandbox's user namespace the host's root owns nothing, and ssh refuses a file
+// it Includes that root doesn't own: Fedora's 50-redhat.conf Includes the crypto
+// policy's openssh.config, through a symlink (podster-wv1w.26). The sandbox's ssh
+// config is a copy of the host's, the caller's own, Includes and linked files too.
+func TestTheSandboxsSSHConfigIsTheCallersOwnIncludesAndAll(t *testing.T) {
+	root := t.TempDir()
+	write := func(path, contents string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, path), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, path string) {
+		t.Helper()
+		if err := os.Symlink(target, filepath.Join(root, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("etc/ssh/ssh_config.d/50-redhat.conf",
+		"Match final all\n\tInclude /etc/crypto-policies/back-ends/openssh.config\n\tInclude=\"policy.d/*.conf\" missing.conf\n")
+	write("usr/share/crypto-policies/DEFAULT/openssh.txt", "Ciphers aes256-gcm@openssh.com\nInclude /etc/ssh/nested.conf\n")
+	write("etc/crypto-policies/back-ends/.keep", "")
+	link("/usr/share/crypto-policies/DEFAULT/openssh.txt", "etc/crypto-policies/back-ends/openssh.config")
+	write("etc/ssh/policy.d/a.conf", "Compression yes\n")
+	write("etc/ssh/nested.conf", "ForwardAgent no\n")
+	write("usr/lib/systemd/ssh_config.d/20-systemd-ssh-proxy.conf", "Host .host\n")
+	link("../../../usr/lib/systemd/ssh_config.d/20-systemd-ssh-proxy.conf", "etc/ssh/ssh_config.d/20-systemd-ssh-proxy.conf")
+	// A link out of the root stays out.
+	link("/etc/passwd", "etc/ssh/ssh_config.d/90-escape.conf")
+
+	directory := filepath.Join(root, "run/gr8/ssh_config.d")
+	included, err := copySSHConfig(root, filepath.Join(root, "etc/ssh/ssh_config.d"), directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"50-redhat.conf", "20-systemd-ssh-proxy.conf"} {
+		if info, err := os.Lstat(filepath.Join(directory, name)); err != nil || !info.Mode().IsRegular() {
+			t.Errorf("%s not copied: %v", name, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(directory, "90-escape.conf")); err == nil {
+		t.Error("a link out of the root was copied")
+	}
+	want := map[string]string{
+		"/usr/share/crypto-policies/DEFAULT/openssh.txt": "Ciphers aes256-gcm@openssh.com\nInclude /etc/ssh/nested.conf\n",
+		"/etc/ssh/policy.d/a.conf":                       "Compression yes\n",
+		"/etc/ssh/nested.conf":                           "ForwardAgent no\n",
+	}
+	if len(included) != len(want) {
+		t.Errorf("included %v, want %v", included, want)
+	}
+	for _, file := range included {
+		target := strings.TrimPrefix(file.target, root)
+		if contents, err := os.ReadFile(file.copy); err != nil || string(contents) != want[target] {
+			t.Errorf("%s: copy %q (%v), want %q", target, contents, err, want[target])
+		}
+	}
+}
+
 func TestTheAgentIsTheNodesAlone(t *testing.T) {
 	config, err := ParseArgs([]string{"--cwd", "/w", "--agent", AgentSocket, "--", "git"})
 	if err != nil || config.Agent != AgentSocket {
