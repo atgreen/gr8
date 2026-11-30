@@ -4,8 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 const examplePolicy = `apiVersion: gr8.gr8s.io/v1alpha1
@@ -207,8 +209,8 @@ func TestEachCredentialGetsItsOwnStandIn(t *testing.T) {
 	policy.mintStandIns()
 	grant := policy.withGrant(Grant{}, "/h")
 	a, b := grant.Env["A_TOKEN"], grant.Env["B_TOKEN"]
-	if !strings.HasPrefix(a, "gho_"+StandIn+"-") || !strings.HasPrefix(b, StandIn+"-") || a == b ||
-		len(b) != len(StandIn)+1+24 {
+	if !strings.HasPrefix(a, "gho_"+StandInPrefix) || !strings.HasPrefix(b, StandInPrefix) || a == b ||
+		!regexp.MustCompile(`^gr8_[0-9a-f]{32}$`).MatchString(b) {
 		t.Errorf("stand-ins %q %q", a, b)
 	}
 	if !reflect.DeepEqual(policy.standIns, []string{a, b}) {
@@ -217,6 +219,27 @@ func TestEachCredentialGetsItsOwnStandIn(t *testing.T) {
 	if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
 		"  - {from: env:A, hosts: [a.example], prefix: \"x y\"}\n")); err == nil {
 		t.Error("a bad prefix was accepted")
+	}
+}
+
+func TestAStandInMayEndBeforeTheRun(t *testing.T) {
+	policy, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
+		"  - {from: env:A, hosts: [a.example], ttl: 90m}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 11, 30, 23, 0, 0, 0, time.FixedZone("EST", -5*3600))
+	if got := StandInExpiry(policy.Spec.Credentials[0].TTL, now); got != "2026-12-01T05:30:00Z" {
+		t.Errorf("expiry %q", got)
+	}
+	if StandInExpiry("", now) != "" {
+		t.Error("no ttl must mean no expiry")
+	}
+	for _, bad := range []string{"ttl: soon", "ttl: 0s", "ttl: -5m"} {
+		if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
+			"  - {from: env:A, hosts: [h.example], " + bad + "}\n")); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
 	}
 }
 

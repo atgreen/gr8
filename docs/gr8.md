@@ -483,8 +483,9 @@ the client HTTP/1.1, and most clients fall back to it.
 The command never holds a real credential. Each real credential lives in a
 Secret. A SecurityProfile binds it to hosts and Pods.
 
-A policy file's credential gets its own stand-in, such as
-`gr8s-injected-3f9c…`, which gr8 records on its Secret (annotation
+A policy file's credential gets its own stand-in for each run, `gr8_` and 32 hex
+digits in KeyFence's shape (`gr8_3f9c…`; a real KeyFence `kf_` token passes through
+untouched), which gr8 records on its Secret (annotation
 `gr8s.io/stand-in`) and puts in the variable `env` names. The proxy swaps the real
 value in only where a request carries that stand-in. It looks in any header and
 inside `Authorization: Basic`, so `token X`, `Bearer X` and git's
@@ -495,6 +496,13 @@ starts the stand-in for a client that checks a token's shape (`prefix: gho_`).
 credential goes beyond its `hosts`; a stand-in sent anywhere else is refused with
 why. git over HTTPS reaches `github.com/OWNER/REPO.git/...`, so a credential for
 git and the API lists both kinds of path.
+
+A stand-in lasts as long as its run: the Secret it is recorded on is deleted when
+the run ends, and the proxy swaps it only in requests from the run's own Pod. `ttl`
+ends it sooner (`ttl: 30m`); gr8 records the time on the Secret (annotation
+`gr8s.io/stand-in-expires`), and past it a request carrying the stand-in is refused.
+These stand-ins need a gr8s that knows the `gr8_` form (podster-wv1w.30); an older one
+overwrites the credential's `header` on every matching request instead.
 
 A Secret without a recorded stand-in, such as a login's or one a SecurityProfile you
 wrote names, works by rule instead: the proxy overwrites the named header on every
