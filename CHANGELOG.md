@@ -7,12 +7,6 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
-### Fixed
-
-- gr8 runs in a git worktree, and in a project whose `.codex` or `.claude` is a
-  file. It stopped with `.git/hooks: not a directory` (or `.codex/rules`), as a
-  path it keeps read-only can't exist under a file, which it took for an error.
-
 ## [v0.1.3] — 2026-11-30
 
 ### Added
@@ -43,6 +37,9 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Fixed
 
+- gr8 runs in a git worktree, and in a project whose `.codex` or `.claude` is a
+  file. It stopped with `.git/hooks: not a directory` (or `.codex/rules`), as a
+  path it keeps read-only can't exist under a file, which it took for an error.
 - A login refreshed on the host between runs is no longer overwritten. The next run
   took the cluster's copy as the newer one and wrote its retired tokens over the
   host's fresh ones, so both failed with "OAuth token revoked". gr8 now remembers
