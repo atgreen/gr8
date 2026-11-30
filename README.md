@@ -16,7 +16,7 @@ Keep your terminal, your tools, your source code, your desktop and your GPU. No 
 Your agent runs locally. Its permissions are not yours.
 
 <p align="center">
-  <img src="docs/demo.gif" width="100%" alt="A terminal on a fresh Fedora machine. One curl command installs gr8 and gr8s. gr8 bash opens a sandbox shell in the project directory, where git and kubectl come from the host and a file written there lands in the real project. gr8 claude starts Claude Code, which says hello; its credentials file holds only the stand-in token gr8s-injected, and Claude explains that gr8's proxy swaps in the real one on requests to the right host. Last, a sandbox shell shows its own namespace on gr8s, and kubectl run starts a busybox Pod there that prints hello from a container.">
+  <img src="docs/demo.gif" width="100%" alt="A terminal on a fresh Fedora machine. One curl command installs gr8 and gr8s, and gr8 --login claude moves Claude's login into gr8s. gr8 bash opens a sandbox shell in the project directory: git and kubectl come from the host, a file written there lands in the real project, and the home directory is private to the run, with none of the host's dotfiles or secrets. gr8 claude starts Claude Code, which says hello; its credentials file holds only the stand-in token gr8s-injected, and Claude explains that gr8's proxy swaps in the real one only on requests to the right host. Last, a sandbox shell shows its own namespace on gr8s, and kubectl run starts a busybox Pod there that prints hello from a container.">
 </p>
 
 ## Why gr8?
