@@ -34,6 +34,11 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Fixed
 
+- A login refreshed on the host between runs is no longer overwritten. The next run
+  took the cluster's copy as the newer one and wrote its retired tokens over the
+  host's fresh ones, so both failed with "OAuth token revoked". gr8 now remembers
+  which copy the host and cluster last agreed on (`~/.config/gr8/logins/NAME.synced`)
+  and starts each run from it.
 - `gr8 claude` allows `downloads.claude.ai`, which Claude Code fetches from on its
   first start. gr8 asked about it, and its prompt took the first keys typed to
   Claude. A login in `~/.config/gr8/logins.yaml` names such hosts in `allow`; they
