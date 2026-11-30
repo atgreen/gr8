@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const examplePolicy = `apiVersion: gr8.gr8s.io/v1alpha1
@@ -258,6 +261,51 @@ func TestACredentialMayBeBoundToPathsAndMethods(t *testing.T) {
 	for _, bad := range []string{"paths: [repos]", "paths: [\"=user\"]", "methods: [\"GE T\"]"} {
 		if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
 			"  - {from: env:A, hosts: [h.example], " + bad + "}\n")); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}
+
+func TestAClientCertificateGoesOnTheHandshake(t *testing.T) {
+	policy, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
+		"  - {kind: clientCertificate, from: file:~/me.crt, keyFrom: file:~/me.key, hosts: [mtls.example]}\n" +
+		"  - {from: env:A, hosts: [a.example], env: A_TOKEN}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The sandbox holds nothing for it: no stand-in, no variable.
+	policy.mintStandIns()
+	if policy.standIns[0] != "" || policy.standIns[1] == "" {
+		t.Errorf("stand-ins %q", policy.standIns)
+	}
+	if env := policy.withGrant(Grant{}, "/h").Env; len(env) != 1 || env["A_TOKEN"] == "" {
+		t.Errorf("env %v", env)
+	}
+	rule := RunSecurityProfile("gr8", "p", policy.Spec.valueCredentials())["spec"].(map[string]any)["rules"].([]any)[0]
+	transformation := rule.(map[string]any)["actions"].(map[string]any)["tokenTransformation"].(map[string]any)
+	if transformation["type"] != "ClientCertificate" || transformation["apiKey"] != nil ||
+		!reflect.DeepEqual(transformation["credentialRef"], map[string]any{"secret": map[string]any{"name": "p-credential-0"}}) {
+		t.Errorf("rule %v", rule)
+	}
+	// Its Secret is kubernetes.io/tls, the chain and key split from the bundle.
+	certificate := "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"
+	key := "-----BEGIN EC PRIVATE KEY-----\nBAUG\n-----END EC PRIVATE KEY-----\n"
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "gr8"}}
+	secret, err := credentialSecret(pod, 0, policy.Spec.Credentials[0], certificate+certificate+"\n"+key, "", time.Now())
+	if err != nil || secret.Type != corev1.SecretTypeTLS || secret.StringData["tls.crt"] != certificate+certificate ||
+		secret.StringData["tls.key"] != key || secret.Annotations != nil {
+		t.Errorf("secret %+v %v", secret, err)
+	}
+	for _, bundle := range []string{certificate, key, certificate + key + key, "not pem"} {
+		if _, _, err := ClientCertificatePEM(bundle); err == nil {
+			t.Errorf("%q was accepted", bundle)
+		}
+	}
+	for _, bad := range []string{"kind: clientCertificate, env: X", "kind: clientCertificate, paths: [/a]",
+		"kind: clientCertificate, ttl: 5m", "kind: clientCertificate, prefix: x_", "kind: clientCertificate, keyFrom: me.key",
+		"keyFrom: file:me.key", "kind: sshKey"} {
+		if _, err := ParsePolicy([]byte("apiVersion: gr8.gr8s.io/v1alpha1\nkind: Policy\nspec:\n  credentials:\n" +
+			"  - {from: file:me.crt, hosts: [h.example], " + bad + "}\n")); err == nil {
 			t.Errorf("%s was accepted", bad)
 		}
 	}

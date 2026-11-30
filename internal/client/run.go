@@ -455,6 +455,18 @@ func loadPolicy(options *Options, home, cwd string) (*Policy, []string, error) {
 		if err != nil {
 			return nil, nil, err
 		}
+		if credential.Kind == CredentialClientCertificate {
+			if credential.KeyFrom != "" {
+				key, err := CredentialValue(credential.KeyFrom, home, os.Getenv)
+				if err != nil {
+					return nil, nil, err
+				}
+				value += "\n" + key
+			}
+			if _, _, err := ClientCertificatePEM(value); err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", credential.From, err)
+			}
+		}
 		values = append(values, value)
 		options.Allow = append(options.Allow, credential.Hosts...)
 	}

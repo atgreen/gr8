@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -104,6 +105,12 @@ type PolicyCredential struct {
 	// TTL ends the stand-in sooner than the run (a Go duration, such as 30m); past it
 	// the proxy refuses a request carrying it.
 	TTL string `json:"ttl,omitempty"`
+	// Kind is clientCertificate for a client certificate the proxy presents on the
+	// TLS handshake with Hosts (podster-wv1w.32): From holds its PEM chain, and the
+	// key too unless KeyFrom names where the key is. The sandbox gets nothing; env,
+	// prefix, ttl, paths and methods don't apply. Empty for a token.
+	Kind    string `json:"kind,omitempty"`
+	KeyFrom string `json:"keyFrom,omitempty"`
 	// Paths and Methods narrow where the credential goes beyond Hosts: path
 	// prefixes, or =PATH for one exact path, and HTTP methods; empty for any.
 	Paths   []string `json:"paths,omitempty"`
@@ -153,6 +160,25 @@ func ParsePolicy(raw []byte) (Policy, error) {
 		if !strings.HasPrefix(credential.From, "env:") && !strings.HasPrefix(credential.From, "file:") {
 			return Policy{}, fmt.Errorf("credentials[%d].from: %q is not env:NAME, file:PATH or login:NAME", i, credential.From)
 		}
+		switch credential.Kind {
+		case "":
+			if credential.KeyFrom != "" {
+				return Policy{}, fmt.Errorf("credentials[%d].keyFrom: only a clientCertificate has a key", i)
+			}
+		case CredentialClientCertificate:
+			if credential.KeyFrom != "" && !strings.HasPrefix(credential.KeyFrom, "env:") &&
+				!strings.HasPrefix(credential.KeyFrom, "file:") {
+				return Policy{}, fmt.Errorf("credentials[%d].keyFrom: %q is not env:NAME or file:PATH", i, credential.KeyFrom)
+			}
+			// A certificate goes on the handshake: nothing for the sandbox to hold, and
+			// nothing narrower than the host to bind it to.
+			if credential.Env != "" || credential.Prefix != "" || credential.TTL != "" || credential.Header != "" ||
+				credential.Template != "" || len(credential.Paths) > 0 || len(credential.Methods) > 0 {
+				return Policy{}, fmt.Errorf("credentials[%d]: a clientCertificate takes only from, keyFrom and hosts", i)
+			}
+		default:
+			return Policy{}, fmt.Errorf("credentials[%d].kind: %q is not clientCertificate", i, credential.Kind)
+		}
 		if len(credential.Hosts) == 0 {
 			return Policy{}, fmt.Errorf("credentials[%d] names no hosts to send it to", i)
 		}
@@ -160,6 +186,9 @@ func ParsePolicy(raw []byte) (Policy, error) {
 			if !policyHost.MatchString(host) {
 				return Policy{}, fmt.Errorf("credentials[%d].hosts: %q is not a hostname", i, host)
 			}
+		}
+		if credential.Kind == CredentialClientCertificate {
+			continue
 		}
 		if credential.Header == "" {
 			credential.Header = "authorization"
@@ -234,6 +263,37 @@ func (spec PolicySpec) loginNames() []string {
 	return out
 }
 
+// CredentialClientCertificate is the kind of a credential presented on the TLS
+// handshake rather than in a header.
+const CredentialClientCertificate = "clientCertificate"
+
+// ClientCertificatePEM splits a PEM bundle into its certificates and its one private
+// key, for a kubernetes.io/tls Secret's tls.crt and tls.key.
+func ClientCertificatePEM(bundle string) (certificates, key string, err error) {
+	rest := []byte(bundle)
+	var chain, keys []byte
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		switch {
+		case block.Type == "CERTIFICATE":
+			chain = append(chain, pem.EncodeToMemory(block)...)
+		case strings.HasSuffix(block.Type, "PRIVATE KEY"):
+			if keys != nil {
+				return "", "", errors.New("more than one private key")
+			}
+			keys = pem.EncodeToMemory(block)
+		}
+	}
+	if chain == nil || keys == nil {
+		return "", "", errors.New("needs a PEM certificate and its private key")
+	}
+	return string(chain), string(keys), nil
+}
+
 // StandInPrefix starts what NewStandIn mints, after any shaping prefix: KeyFence's
 // kf_ form (podster-wv1w.30), with gr8's own prefix so a real KeyFence token isn't
 // taken for one.
@@ -253,7 +313,11 @@ func NewStandIn(prefix string) string {
 func (policy *Policy) mintStandIns() {
 	policy.standIns = nil
 	for _, credential := range policy.Spec.valueCredentials() {
-		policy.standIns = append(policy.standIns, NewStandIn(credential.Prefix))
+		standIn := ""
+		if credential.Kind != CredentialClientCertificate {
+			standIn = NewStandIn(credential.Prefix)
+		}
+		policy.standIns = append(policy.standIns, standIn)
 	}
 }
 
