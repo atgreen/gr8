@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 func TestNewPodRunsAsTheCallerOnTheNodeWithTheHostMounted(t *testing.T) {
@@ -393,11 +394,24 @@ func TestARunWithItsOwnProfileSaysSo(t *testing.T) {
 	if _, ok := plain.Labels[LabelRunProfile]; ok {
 		t.Error("a run without a profile of its own is labelled to expect one")
 	}
-	pod := NewPod(PodRequest{Namespace: "gr8", Command: "sh", RunProfile: true}, "abcde")
-	// The node waits for the profile named as the Pod, which RunSandboxProfile makes.
-	profile := RunSandboxProfile("gr8", pod.Name, "sh", map[string]any{})
-	if got := pod.Labels[LabelRunProfile]; got != profile["metadata"].(map[string]any)["name"] {
-		t.Errorf("the Pod expects profile %q, but the run's is %v", got, profile["metadata"])
+	// The node waits for the profile the Pod's label names, which RunSandboxProfile
+	// makes. The profile is cluster-scoped and a Pod's name is unique only in its
+	// namespace, so two users' runs of the same name get two (podster-g4nm.42).
+	names := map[string]bool{}
+	for _, namespace := range []string{"gr8-alice", "gr8-bob"} {
+		pod := NewPod(PodRequest{Namespace: namespace, Command: "sh", RunProfile: true}, "abcde")
+		profile := RunSandboxProfile(namespace, pod.Name, "sh", map[string]any{})
+		name := profile["metadata"].(map[string]any)["name"].(string)
+		if got := pod.Labels[LabelRunProfile]; got != name {
+			t.Errorf("the Pod expects profile %q, but the run's is %q", got, name)
+		}
+		if errs := validation.IsValidLabelValue(name); len(errs) > 0 {
+			t.Errorf("profile name %q isn't a label value: %v", name, errs)
+		}
+		names[name] = true
+	}
+	if len(names) != 2 {
+		t.Errorf("two users' runs named alike share a profile name: %v", names)
 	}
 }
 

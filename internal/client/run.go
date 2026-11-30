@@ -238,7 +238,7 @@ func Run(options Options) (int, error) {
 				return 0, err
 			}
 			if !options.Keep {
-				cleanup(func() { deleteRunSandboxProfile(clientset, pod.Name) })
+				cleanup(func() { deleteRunSandboxProfile(clientset, pod.Namespace, pod.Name) })
 			}
 		}
 	}
