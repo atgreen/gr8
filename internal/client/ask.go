@@ -372,8 +372,9 @@ func decideRunHost(ctx context.Context, clientset kubernetes.Interface, namespac
 		return false, err
 	}
 	rest := clientset.Discovery().RESTClient()
+	name := AllowPolicyName(namespace, pod)
 	for attempt := 0; attempt < 5; attempt++ {
-		raw, err := rest.Get().AbsPath(clusterNetworkPolicies, pod).DoRaw(ctx)
+		raw, err := rest.Get().AbsPath(clusterNetworkPolicies, name).DoRaw(ctx)
 		created := false
 		var policy map[string]any
 		switch {
@@ -395,7 +396,7 @@ func decideRunHost(ctx context.Context, clientset kubernetes.Interface, namespac
 			err = rest.Post().AbsPath(clusterNetworkPolicies).Body(body).
 				SetHeader("Content-Type", "application/json").Do(ctx).Error()
 		} else {
-			err = rest.Put().AbsPath(clusterNetworkPolicies, pod).Body(body).
+			err = rest.Put().AbsPath(clusterNetworkPolicies, name).Body(body).
 				SetHeader("Content-Type", "application/json").Do(ctx).Error()
 		}
 		if apierrors.IsConflict(err) || apierrors.IsAlreadyExists(err) {

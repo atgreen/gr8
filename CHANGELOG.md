@@ -19,6 +19,13 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Fixed
 
+- The ClusterNetworkPolicy gr8 makes for `--allow`, or when the user allows a host
+  at the terminal, is named for the run's Pod and a digest of its namespace, as
+  `gr8-claude-ab12c-<12 hex>`, not the Pod's name alone (podster-g4nm.39). The policy
+  is cluster-scoped and a Pod's name is unique only in its namespace, so another
+  user's run of the same name made gr8's create fail. Cleaning up a run an older gr8
+  left also deletes its Pod-named policy when its subject says it is that run's.
+
 - A gr8 built with a plain `go build` says it must be statically linked, rather than
   failing every run with "container is in CONTAINER_EXITED state" (podster-hkp2). The
   sandbox runs gr8 itself with no dynamic loader; `make gr8` and the releases build it

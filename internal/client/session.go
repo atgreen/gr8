@@ -167,10 +167,12 @@ func leftRunning(pod *corev1.Pod) {
 }
 
 // cleanUpRun deletes a run's Pod and what gr8 made for it by its name: the
-// cluster-scoped ClusterNetworkPolicy and SandboxProfile (the Pod's own Secrets and
-// SecurityProfiles go with it, which own them).
+// cluster-scoped ClusterNetworkPolicy (and one an older gr8 named as the Pod) and
+// SandboxProfile (the Pod's own Secrets and SecurityProfiles go with it, which own
+// them).
 func cleanUpRun(clientset kubernetes.Interface, namespace, name string) {
-	deleteAllowPolicy(clientset, name)
+	deleteAllowPolicy(clientset, namespace, name)
+	deleteLegacyAllowPolicy(clientset, namespace, name)
 	deleteRunSandboxProfile(clientset, name)
 	deletePod(clientset, &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name}})
 }
