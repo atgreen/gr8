@@ -2,6 +2,8 @@ package client
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -217,6 +219,47 @@ type LoginTokens struct {
 	AccessToken  string
 	RefreshToken string
 	ExpiresAt    int64
+}
+
+// fingerprint names tokens without holding them.
+func (tokens LoginTokens) fingerprint() string {
+	sum := sha256.Sum256([]byte(tokens.AccessToken + "\x00" + tokens.RefreshToken + "\x00" +
+		strconv.FormatInt(tokens.ExpiresAt, 10)))
+	return hex.EncodeToString(sum[:])
+}
+
+// syncedLogin is where gr8 records the fingerprint of the copy of login name that
+// this host's file and the Secret last agreed on, so a run's sync knows which side
+// changed since: between runs only the host's tool refreshes.
+func syncedLogin(home, name string) string {
+	return filepath.Join(home, ".config", "gr8", "logins", name+".synced")
+}
+
+func lastSynced(home, name string) string {
+	raw, _ := os.ReadFile(syncedLogin(home, name))
+	return strings.TrimSpace(string(raw))
+}
+
+func recordSynced(home, name string, tokens LoginTokens) error {
+	path := syncedLogin(home, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(tokens.fingerprint()+"\n"), 0o600)
+}
+
+// SyncedCopy is the copy host and cluster last agreed on, by the recorded
+// fingerprint synced; with none matching, it is unknown and the later expiry wins.
+func SyncedCopy(host, cluster LoginTokens, synced string) LoginTokens {
+	switch synced {
+	case "":
+		return LoginTokens{}
+	case host.fingerprint():
+		return host
+	case cluster.fingerprint():
+		return cluster
+	}
+	return LoginTokens{}
 }
 
 func (login Login) path(home string) string { return filepath.Join(home, login.File) }
@@ -543,6 +586,9 @@ func StoreLogin(kubeconfig, namespace, name string) error {
 	if err := storeTokens(ctx, clientset, namespace, name, tokens); err != nil {
 		return fmt.Errorf("storing the login: %w", err)
 	}
+	if err := recordSynced(home, name, tokens); err != nil {
+		return err
+	}
 	if err := applyObject(ctx, clientset, fmt.Sprintf(securityProfiles, namespace),
 		LoginSecretName(name), LoginSecurityProfile(namespace, name, login)); err != nil {
 		return fmt.Errorf("the SecurityProfile: %w", err)
@@ -656,29 +702,43 @@ func NewerTokens(last, host LoginTokens, hostOK bool, cluster LoginTokens, clust
 // syncLogin keeps a login's Secret and the host's file in step until ctx ends, the
 // later expiry winning: the host's own tool may refresh the file, and a refresh in
 // the sandbox goes through the proxy into the Secret, which retires the file's
-// refresh token. Best-effort; only a login that refreshes needs it.
+// refresh token. It starts from the copy recorded as last agreed on, not from the
+// host's file: taking the file as that copy would treat a refresh by the host's tool
+// since the last run as no change, and put the Secret's retired tokens over it.
+// Best-effort; only a login that refreshes needs it.
 func syncLogin(ctx context.Context, clientset kubernetes.Interface, namespace, name string, login Login, home string) {
 	if login.Refresh == nil {
 		return
 	}
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
-	last, _ := login.HostTokens(home)
+	var last LoginTokens
+	if host, err := login.HostTokens(home); err == nil {
+		if cluster, _, found, err := clusterTokens(ctx, clientset, namespace, name); err == nil && found {
+			last = SyncedCopy(host, cluster, lastSynced(home, name))
+		}
+	}
+	agreed := func(tokens LoginTokens) {
+		if tokens != last {
+			_ = recordSynced(home, name, tokens)
+		}
+		last = tokens
+	}
 	for {
 		host, hostErr := login.HostTokens(home)
 		cluster, _, found, clusterErr := clusterTokens(ctx, clientset, namespace, name)
 		switch next := NewerTokens(last, host, hostErr == nil, cluster, found && clusterErr == nil); {
 		case next == nil:
 			if hostErr == nil && host == cluster {
-				last = host
+				agreed(host)
 			}
 		case *next == host:
 			if storeTokens(ctx, clientset, namespace, name, host) == nil {
-				last = host
+				agreed(host)
 			}
 		default:
 			if login.WriteHostTokens(home, *next) == nil {
-				last = *next
+				agreed(*next)
 			}
 		}
 		select {

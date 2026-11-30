@@ -215,6 +215,35 @@ func TestNewerTokensIsTheSideThatChanged(t *testing.T) {
 	}
 }
 
+func TestARunStartsItsSyncFromTheCopyLastAgreedOn(t *testing.T) {
+	old := LoginTokens{AccessToken: "a1", RefreshToken: "r1", ExpiresAt: 100}
+	fresh := LoginTokens{AccessToken: "a2", RefreshToken: "r2", ExpiresAt: 200}
+	home := t.TempDir()
+	if err := recordSynced(home, "claude", old); err != nil {
+		t.Fatal(err)
+	}
+	synced := lastSynced(home, "claude")
+	if strings.Contains(synced, "a1") || strings.Contains(synced, "r1") {
+		t.Fatalf("the record holds the tokens: %q", synced)
+	}
+	// The host's tool refreshed between runs: its copy must reach the Secret, not
+	// the Secret's retired one the host file.
+	last := SyncedCopy(fresh, old, synced)
+	if got := NewerTokens(last, fresh, true, old, true); got == nil || *got != fresh {
+		t.Errorf("a refresh on the host between runs was lost, got %v", got)
+	}
+	// The proxy refreshed and the last run ended before its sync: the Secret's wins.
+	last = SyncedCopy(old, fresh, synced)
+	if got := NewerTokens(last, old, true, fresh, true); got == nil || *got != fresh {
+		t.Errorf("a refresh in the sandbox was lost, got %v", got)
+	}
+	// No record: the later expiry.
+	last = SyncedCopy(fresh, old, "")
+	if got := NewerTokens(last, fresh, true, old, true); got == nil || *got != fresh {
+		t.Errorf("without a record the later expiry must win, got %v", got)
+	}
+}
+
 func TestDesktopForBindsOnlyTheCallersDisplayAndAudio(t *testing.T) {
 	present := map[string]bool{"/run/user/1000/wayland-0": true, "/run/user/1000/pipewire-0": true,
 		"/run/user/1000/pulse/native": true}
