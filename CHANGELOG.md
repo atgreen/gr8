@@ -7,6 +7,16 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Added
+
+- gr8 says plainly when gr8s is too old, rather than failing with a 403 or 404 or
+  weakening its guarantees (podster-5c2b.2, podster-v11u). Before it starts a run it
+  reads the server's version and that of this machine's node, and refuses a gr8s
+  release older than the one its packages carry (v1.37.2-gr8s.13), naming which is
+  old. A node older than gr8s.12 doesn't know gr8's `gr8_` credential stand-ins and
+  overwrote every request's credential instead of swapping them. Builds that aren't
+  releases aren't checked.
+
 ### Fixed
 
 - A gr8 built with a plain `go build` says it must be statically linked, rather than
