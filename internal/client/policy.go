@@ -116,11 +116,19 @@ type PolicyCredential struct {
 	// (default file:~/.ssh/known_hosts), User who to log in as (the sandbox's
 	// when empty), and Ports the hosts' SSH ports (22 when empty, podster-wv1w.36).
 	// The sandbox gets nothing for it either.
-	Kind           string `json:"kind,omitempty"`
-	KeyFrom        string `json:"keyFrom,omitempty"`
-	KnownHostsFrom string `json:"knownHostsFrom,omitempty"`
-	User           string `json:"user,omitempty"`
-	Ports          []int  `json:"ports,omitempty"`
+	//
+	// Kind signingKey is a key the sandbox signs its git commits with through the
+	// node's agent (gr8s podster-0ii.4), never holding it: From holds it, and
+	// Namespaces the signature namespaces it may sign in (git when empty). It is
+	// for no host. The sandbox's git signs with it (gpg.format=ssh), so use a key
+	// of its own, registered as a signing key: its commits then verify, and stay
+	// distinguishable from yours.
+	Kind           string   `json:"kind,omitempty"`
+	KeyFrom        string   `json:"keyFrom,omitempty"`
+	KnownHostsFrom string   `json:"knownHostsFrom,omitempty"`
+	User           string   `json:"user,omitempty"`
+	Ports          []int    `json:"ports,omitempty"`
+	Namespaces     []string `json:"namespaces,omitempty"`
 	// Paths and Methods narrow where the credential goes beyond Hosts: path
 	// prefixes, or =PATH for one exact path, and HTTP methods; empty for any.
 	Paths   []string `json:"paths,omitempty"`
@@ -159,6 +167,7 @@ func ParsePolicy(raw []byte) (Policy, error) {
 			return Policy{}, fmt.Errorf("hosts: %q is not a hostname or *.hostname", host)
 		}
 	}
+	signingKeys := 0
 	for i := range spec.Credentials {
 		credential := &spec.Credentials[i]
 		if name, ok := strings.CutPrefix(credential.From, "login:"); ok {
@@ -173,11 +182,35 @@ func ParsePolicy(raw []byte) (Policy, error) {
 		sourceOK := func(source string) bool {
 			return source == "" || strings.HasPrefix(source, "env:") || strings.HasPrefix(source, "file:")
 		}
+		if credential.Kind != CredentialSigningKey && credential.Namespaces != nil {
+			return Policy{}, fmt.Errorf("credentials[%d]: namespaces are for a signingKey", i)
+		}
 		switch credential.Kind {
 		case "":
 			if credential.KeyFrom != "" || credential.KnownHostsFrom != "" || credential.User != "" || credential.Ports != nil {
 				return Policy{}, fmt.Errorf("credentials[%d]: keyFrom, knownHostsFrom, user and ports are for a clientCertificate or sshKey", i)
 			}
+		case CredentialSigningKey:
+			// The node's agent signs with it for the sandbox: no host, header or
+			// stand-in, and only the namespaces it names.
+			if len(credential.Hosts) > 0 || credential.Env != "" || credential.Prefix != "" || credential.TTL != "" ||
+				credential.Header != "" || credential.Template != "" || len(credential.Paths) > 0 ||
+				len(credential.Methods) > 0 || credential.KeyFrom != "" || credential.KnownHostsFrom != "" ||
+				credential.User != "" || credential.Ports != nil {
+				return Policy{}, fmt.Errorf("credentials[%d]: a signingKey takes only from and namespaces: it is for no host", i)
+			}
+			if signingKeys++; signingKeys > 1 {
+				return Policy{}, fmt.Errorf("credentials[%d]: a policy has one signingKey", i)
+			}
+			if credential.Namespaces != nil && len(credential.Namespaces) == 0 {
+				return Policy{}, fmt.Errorf("credentials[%d].namespaces: lists no namespace", i)
+			}
+			for _, namespace := range credential.Namespaces {
+				if !signatureNamespace.MatchString(namespace) {
+					return Policy{}, fmt.Errorf("credentials[%d].namespaces: %q is not a signature namespace", i, namespace)
+				}
+			}
+			continue
 		case CredentialClientCertificate, CredentialSSHKey:
 			// It goes on a handshake: nothing for the sandbox to hold, and nothing
 			// narrower than the host to bind it to.
@@ -208,7 +241,7 @@ func ParsePolicy(raw []byte) (Policy, error) {
 				return Policy{}, fmt.Errorf("credentials[%d].user: %q is not a user name", i, credential.User)
 			}
 		default:
-			return Policy{}, fmt.Errorf("credentials[%d].kind: %q is not clientCertificate or sshKey", i, credential.Kind)
+			return Policy{}, fmt.Errorf("credentials[%d].kind: %q is not clientCertificate, sshKey or signingKey", i, credential.Kind)
 		}
 		if len(credential.Hosts) == 0 {
 			return Policy{}, fmt.Errorf("credentials[%d] names no hosts to send it to", i)
@@ -295,11 +328,17 @@ func (spec PolicySpec) loginNames() []string {
 }
 
 // The kinds of credential that go on a handshake, not in a header: a client
-// certificate on TLS's, and a key on SSH's, through the proxy's bastion.
+// certificate on TLS's, and a key on SSH's, through the proxy's bastion; and a
+// key the node's agent signs with, for no host.
 const (
 	CredentialClientCertificate = "clientCertificate"
 	CredentialSSHKey            = "sshKey"
+	CredentialSigningKey        = "signingKey"
 )
+
+// signatureNamespace is an SSHSIG namespace: git, file, or a name@domain of one's own,
+// as gr8s admits it.
+var signatureNamespace = regexp.MustCompile(`^[A-Za-z0-9][-A-Za-z0-9@._]*$`)
 
 // carriesStandIn says whether the sandbox holds a stand-in for the credential: a
 // token does; what goes on a handshake doesn't.

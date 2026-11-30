@@ -7,6 +7,15 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Added
+
+- A policy credential of `kind: signingKey` is a key the sandbox's git signs commits
+  with through gr8s's signing agent, never holding it. gr8 binds the node's
+  `/run/gr8s/ssh-agent.sock` into the sandbox as `SSH_AUTH_SOCK` and sets git's
+  `gpg.format=ssh`, `user.signingkey` and `commit.gpgsign` in its environment;
+  `namespaces` (git by default) says what it may sign. gr8 refuses it when the
+  host's gr8s serves no signing agent (podster-0ii.4).
+
 ## [v0.1.3] — 2026-11-30
 
 ### Added

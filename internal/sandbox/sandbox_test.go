@@ -351,3 +351,13 @@ func TestTheSandboxsSSHTrustsTheEgressCA(t *testing.T) {
 		t.Errorf("%q is not %q", line, public)
 	}
 }
+
+func TestTheAgentIsTheNodesAlone(t *testing.T) {
+	config, err := ParseArgs([]string{"--cwd", "/w", "--agent", AgentSocket, "--", "git"})
+	if err != nil || config.Agent != AgentSocket {
+		t.Fatalf("%+v, %v", config, err)
+	}
+	if _, err := ParseArgs([]string{"--cwd", "/w", "--agent", "/run/user/1000/ssh-agent", "--", "git"}); err == nil {
+		t.Error("another agent socket was accepted")
+	}
+}

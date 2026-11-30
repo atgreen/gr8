@@ -380,7 +380,8 @@ func TestAgentsAreToldTheyreSandboxed(t *testing.T) {
 	if got := WithAgentContext([]string{"curl", "-s"}, ""); !reflect.DeepEqual(got, []string{"curl", "-s"}) {
 		t.Errorf("curl: %q", got)
 	}
-	for _, rule := range []string{"gr8 --allow HOST", "--publish PORT", ".git/config", "stand-ins", "an SSH key", "not an interactive shell"} {
+	for _, rule := range []string{"gr8 --allow HOST", "--publish PORT", ".git/config", "stand-ins", "an SSH key", "not an interactive shell",
+		"--no-gpg-sign"} {
 		if !strings.Contains(sandboxContext, rule) {
 			t.Errorf("the agent isn't told about %s", rule)
 		}

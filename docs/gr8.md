@@ -544,6 +544,28 @@ than 22, the host's entry in `known_hosts` is `[host]:port`, as
 `ssh-keyscan -p 443 ssh.github.com` writes it. A connection on a port the credential
 doesn't list is relayed as is, without the key.
 
+A credential of `kind: signingKey` is a key the sandbox's git signs its commits with,
+without the sandbox seeing it:
+
+```yaml
+credentials:
+- kind: signingKey
+  from: file:~/.ssh/gr8_signing           # unencrypted; make one with ssh-keygen -t ed25519
+  # namespaces: [git] (the default): what it may sign
+```
+
+gr8s's node keeps the key and answers `/run/gr8s/ssh-agent.sock`, which gr8 binds into
+the sandbox as its `SSH_AUTH_SOCK`. It knows which run is asking from the kernel, not
+from anything the run says, and signs only git's signatures (SSHSIG in the credential's
+namespaces): it won't log in anywhere or sign anything else. gr8 points the sandbox's
+git at it with `gpg.format=ssh`, `user.signingkey` and `commit.gpgsign=true`, set in the
+environment, so they outrank your own git config there and nowhere else. Each signature
+is a flow event of type `signature`, naming the key and the hash of what it signed.
+
+Use a key of its own rather than yours, and add its `.pub` to GitHub as a signing key:
+the sandbox's commits then show as verified, and stay distinguishable from the ones you
+sign. A policy has one signing key, and it takes no `hosts` or anything else.
+
 A Secret without a recorded stand-in, such as a login's or one a SecurityProfile you
 wrote names, works by rule instead: the proxy overwrites the named header on every
 matching request with the real value.

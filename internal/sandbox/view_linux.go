@@ -364,6 +364,10 @@ func holdBinds(hostRoot string, config Config) ([]heldBind, error) {
 	for _, path := range config.Sockets {
 		wants = append(wants, wanted{path, false, false})
 	}
+	// So does the node's signing agent; without it, nothing signs.
+	if config.Agent != "" {
+		wants = append(wants, wanted{config.Agent, false, false})
+	}
 	sort.SliceStable(wants, func(i, j int) bool { return len(wants[i].path) < len(wants[j].path) })
 	var binds []heldBind
 	for _, want := range wants {
