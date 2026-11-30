@@ -1,8 +1,15 @@
 package sandbox
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -310,5 +318,36 @@ func TestTheRuntimeDirectoryIsWritableOnlyWithItsSockets(t *testing.T) {
 	}
 	if without := (Config{Cwd: "/w"}); without.RuntimeDir() != "" {
 		t.Errorf("runtime dir %q without sockets", without.RuntimeDir())
+	}
+}
+
+func TestTheSandboxsSSHTrustsTheEgressCA(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "gr8s egress"},
+		NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := sshCertAuthorityLine(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	if err != nil || !strings.HasPrefix(line, "@cert-authority * ecdsa-sha2-nistp256 ") {
+		t.Fatalf("%q %v", line, err)
+	}
+	// The same key ssh-keygen derives from the CA's private key.
+	keygen, err := exec.LookPath("ssh-keygen")
+	if err != nil {
+		t.Skip("no ssh-keygen")
+	}
+	private, _ := x509.MarshalECPrivateKey(key)
+	path := filepath.Join(t.TempDir(), "ca")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: private}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	public, err := exec.Command(keygen, "-y", "-f", path).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fields := strings.Fields(string(public)); len(fields) < 2 || !strings.Contains(line, " "+fields[1]+" ") {
+		t.Errorf("%q is not %q", line, public)
 	}
 }
