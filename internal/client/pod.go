@@ -292,9 +292,14 @@ func LocalNode(nodes []corev1.Node, local []net.IP) (string, error) {
 	case 1:
 		return matches[0], nil
 	case 0:
-		return "", fmt.Errorf("no node has an address of this host; is a gr8s agent running here? (name one with --node)")
+		var names []string
+		for _, node := range nodes {
+			names = append(names, node.Name)
+		}
+		return "", plain(fmt.Errorf("no node of %s has an address of this host", strings.Join(names, ", ")),
+			"gr8s doesn't run sandboxes on this machine: gr8 --setup makes it, or --node names another machine")
 	default:
-		return "", fmt.Errorf("nodes %s all have addresses of this host (name one with --node)",
+		return "", fmt.Errorf("gr8s runs sandboxes on this machine as %s: --node picks one",
 			strings.Join(matches, ", "))
 	}
 }

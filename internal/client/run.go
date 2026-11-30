@@ -177,7 +177,10 @@ func Run(options Options) (int, error) {
 
 	nodeObject, err := clientset.CoreV1().Nodes().Get(ctx, node, metav1.GetOptions{})
 	if err != nil {
-		return 0, fmt.Errorf("reading node %s: %w", node, err)
+		if apierrors.IsNotFound(err) {
+			return 0, plain(err, "no machine named %s runs sandboxes (gr8 finds this machine's without --node)", node)
+		}
+		return 0, clusterTrouble("reach the machine "+node, err)
 	}
 	resources, err := SandboxResources(nodeObject.Status.Allocatable, options.CPU, options.Memory)
 	if err != nil {
@@ -231,7 +234,7 @@ func Run(options Options) (int, error) {
 	if policy != nil {
 		if egress := policy.Spec.egressJSON(); egress != nil {
 			if err := postObject(ctx, clientset, sandboxProfiles,
-				RunSandboxProfile(pod.Namespace, pod.Name, filepath.Base(options.Command[0]), egress), "the SandboxProfile"); err != nil {
+				RunSandboxProfile(pod.Namespace, pod.Name, filepath.Base(options.Command[0]), egress), "the policy's per-program network rules"); err != nil {
 				return 0, err
 			}
 			if !options.Keep {
@@ -241,7 +244,7 @@ func Run(options Options) (int, error) {
 	}
 	pod, err = clientset.CoreV1().Pods(options.Namespace).Create(ctx, pod, metav1.CreateOptions{})
 	if err != nil {
-		return 0, fmt.Errorf("creating the Pod: %w", err)
+		return 0, clusterTrouble("start the sandbox", err)
 	}
 	options.logf("Pod %s/%s on node %s", pod.Namespace, pod.Name, node)
 	if !options.Keep {
@@ -653,7 +656,7 @@ func checkStaticLauncher(path string) error {
 func localNode(ctx context.Context, clientset kubernetes.Interface) (string, error) {
 	nodes, err := clientset.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return "", fmt.Errorf("listing nodes: %w", err)
+		return "", clusterTrouble("find this machine in gr8s", err)
 	}
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
@@ -677,7 +680,7 @@ func ensureNamespace(ctx context.Context, clientset kubernetes.Interface, name s
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("namespace %s: %w", name, err)
+		return clusterTrouble("set up the sandbox's namespace "+name, err)
 	}
 	return nil
 }
@@ -713,12 +716,14 @@ func waitRunning(ctx context.Context, clientset kubernetes.Interface, pod *corev
 					return nil
 				}
 			case corev1.PodFailed, corev1.PodSucceeded:
-				return fmt.Errorf("Pod %s stopped before the command started: %s", pod.Name, podProblem(current))
+				return plain(fmt.Errorf("Pod %s/%s: %s", pod.Namespace, pod.Name, podProblem(current)),
+					"the sandbox stopped before the command started"+verboseHint)
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("Pod %s did not start: %s", pod.Name, podProblem(last))
+			return plain(fmt.Errorf("Pod %s/%s: %s", pod.Namespace, pod.Name, podProblem(last)),
+				"the sandbox didn't start within 2 minutes"+verboseHint)
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
@@ -831,7 +836,7 @@ func execInPod(ctx context.Context, config *rest.Config, clientset kubernetes.In
 	case ctx.Err() != nil:
 		return 130, nil
 	default:
-		return 0, fmt.Errorf("running the command: %w", err)
+		return 0, plain(err, "lost the connection to the sandbox while the command ran"+verboseHint)
 	}
 }
 
@@ -915,7 +920,10 @@ func clients(kubeconfig string) (*rest.Config, *kubernetes.Clientset, error) {
 			Precedence:   clientcmd.NewDefaultClientConfigLoadingRules().Precedence,
 		}, &clientcmd.ConfigOverrides{}).ClientConfig()
 	if err != nil {
-		return nil, nil, fmt.Errorf("loading kubeconfig: %w", err)
+		if kubeconfig == "" {
+			return nil, nil, plain(err, "gr8 has no credential for gr8s, which runs the sandbox (gr8 --setup gets one)")
+		}
+		return nil, nil, plain(err, "can't read gr8's credential for gr8s, %s (gr8 --setup writes a new one)", kubeconfig)
 	}
 	clientset, err := kubernetes.NewForConfig(config)
 	if err != nil {

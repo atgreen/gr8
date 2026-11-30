@@ -17,6 +17,16 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   overwrote every request's credential instead of swapping them. Builds that aren't
   releases aren't checked.
 
+### Changed
+
+- gr8's errors speak of the sandbox, not of Pods, nodes and kubeconfigs, and say
+  what to do: "the sandbox didn't start within 2 minutes" for "Pod ... did not
+  start", "gr8s doesn't run sandboxes on this machine: gr8 --setup makes it" for "no
+  node has an address of this host", "can't reach gr8s ... sudo systemctl start
+  gr8s-server" for a refused connection, and "gr8 has no credential for gr8s (gr8
+  --setup gets one)" for "loading kubeconfig" (podster-5c2b.5). `gr8 -v` adds the
+  Pod, node or API error behind one on a `gr8: in detail:` line.
+
 ### Fixed
 
 - The ClusterNetworkPolicy gr8 makes for `--allow`, or when the user allows a host
@@ -25,7 +35,6 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   is cluster-scoped and a Pod's name is unique only in its namespace, so another
   user's run of the same name made gr8's create fail. Cleaning up a run an older gr8
   left also deletes its Pod-named policy when its subject says it is that run's.
-
 - A gr8 built with a plain `go build` says it must be statically linked, rather than
   failing every run with "container is in CONTAINER_EXITED state" (podster-hkp2). The
   sandbox runs gr8 itself with no dynamic loader; `make gr8` and the releases build it

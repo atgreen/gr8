@@ -404,7 +404,7 @@ func decideRunHost(ctx context.Context, clientset kubernetes.Interface, namespac
 		}
 		return created && err == nil, err
 	}
-	return false, fmt.Errorf("the run's ClusterNetworkPolicy kept changing")
+	return false, fmt.Errorf("the sandbox's network rules kept changing under gr8")
 }
 
 // ParsePending reads one flow event and returns the host the node holds pod's
