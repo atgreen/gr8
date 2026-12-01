@@ -18,6 +18,9 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 - Each release publishes `ghcr.io/atgreen/gr8:VERSION`, an image holding gr8 alone,
   for amd64 and arm64, for a Pod to mount as an image volume and run as
   `gr8 --in-pod` (multigr8-1uy.6). `make image` builds it locally.
+- `gr8 --install DIR` copies gr8 into `DIR`, for a namespace whose Pod Security
+  (`restricted`) allows no image volume: an init container running gr8's image puts it
+  in an `emptyDir` the agent's container runs it from (multigr8-1uy.14).
 
 ## [v0.1.6] — 2026-12-02
 

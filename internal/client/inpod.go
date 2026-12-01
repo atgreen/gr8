@@ -136,3 +136,48 @@ func InPod(args []string) int {
 	}
 	return sandbox.InPod(config)
 }
+
+// Install copies the running gr8 into dir as dir/gr8 (multigr8-1uy.14), for a Pod
+// whose namespace allows no image volume: an init container running the gr8 image,
+// which holds nothing else, puts gr8 in an emptyDir the agent's container runs it from.
+func Install(args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "gr8: usage: gr8 --install DIR")
+		return sandbox.ExitCannotRun
+	}
+	self, err := os.Executable()
+	if err == nil {
+		err = installFrom(self, args[0])
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gr8 --install: %v\n", err)
+		return sandbox.ExitCannotRun
+	}
+	return 0
+}
+
+// installFrom copies source to dir/gr8, mode 0755, through a temporary file renamed
+// into place, so a reader never sees half a binary.
+func installFrom(source, dir string) error {
+	contents, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	temporary, err := os.CreateTemp(dir, ".gr8-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temporary.Name())
+	if _, err := temporary.Write(contents); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err := temporary.Chmod(0o755); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err := temporary.Close(); err != nil {
+		return err
+	}
+	return os.Rename(temporary.Name(), filepath.Join(dir, "gr8"))
+}

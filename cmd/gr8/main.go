@@ -49,6 +49,11 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--in-pod" {
 		os.Exit(client.InPod(os.Args[2:]))
 	}
+	// Where a Pod may mount no image, an init container puts gr8 in an emptyDir
+	// for the agent's container (multigr8-1uy.14).
+	if len(os.Args) > 1 && os.Args[1] == "--install" {
+		os.Exit(client.Install(os.Args[2:]))
+	}
 	os.Exit(run())
 }
 

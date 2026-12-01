@@ -825,6 +825,28 @@ spec:
     image: {reference: "ghcr.io/atgreen/gr8:VERSION", pullPolicy: IfNotPresent}
 ```
 
+Pod Security's `restricted` level allows no image volume. There, an init container
+running the same image copies gr8 into an `emptyDir` with `gr8 --install DIR`:
+
+```yaml
+spec:
+  initContainers:
+  - name: gr8
+    image: ghcr.io/atgreen/gr8:VERSION
+    command: ["/gr8", "--install", "/opt/gr8"]
+    volumeMounts:
+    - {name: gr8, mountPath: /opt/gr8}
+  containers:
+  - name: agent
+    image: registry.fedoraproject.org/fedora-toolbox:44
+    command: ["/opt/gr8/gr8", "--in-pod", "--", "claude"]
+    volumeMounts:
+    - {name: gr8, mountPath: /opt/gr8, readOnly: true}
+  volumes:
+  - name: gr8
+    emptyDir: {}
+```
+
 ## Limits
 
 - **Linux only.** gr8 needs a gr8s node on the same host.

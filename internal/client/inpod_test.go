@@ -79,3 +79,32 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+func TestInstallCopiesGr8(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "gr8-built")
+	must(t, os.WriteFile(source, []byte("#!/bin/true\n"), 0o700))
+	target := filepath.Join(dir, "opt")
+	must(t, os.Mkdir(target, 0o755))
+	if err := installFrom(source, target); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(target, "gr8"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Anyone may run it, no one but its owner write it.
+	if info.Mode().Perm() != 0o755 {
+		t.Errorf("mode %v", info.Mode().Perm())
+	}
+	if got, _ := os.ReadFile(filepath.Join(target, "gr8")); string(got) != "#!/bin/true\n" {
+		t.Errorf("copied %q", got)
+	}
+	// Again, over the first copy: a restarted Pod's init container runs it again.
+	if err := installFrom(source, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := installFrom(source, filepath.Join(dir, "absent")); err == nil {
+		t.Error("installed into a directory that isn't there")
+	}
+}
