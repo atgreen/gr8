@@ -806,7 +806,24 @@ gr8 --in-pod [--cwd DIR] [--rw PATH] [--ro PATH] [--policy FILE] -- COMMAND [ARG
 
 `--policy` reads a policy file, or a Gr8Run's `spec.policy`, for its `home` grants
 (relative to `$HOME`) and `env`. A Pod can't hide files yet, so a policy with `hide`
-is refused. gr8 is static, so it runs in any image: mount it into the Pod read-only.
+is refused.
+
+gr8 is static, so it runs in any image. Each release publishes it alone, as
+`ghcr.io/atgreen/gr8:VERSION`, for a Pod to mount read-only as an image volume and run
+first (`make image` builds it locally):
+
+```yaml
+spec:
+  containers:
+  - name: agent
+    image: registry.fedoraproject.org/fedora-toolbox:44
+    command: ["/opt/gr8/gr8", "--in-pod", "--", "claude"]
+    volumeMounts:
+    - {name: gr8, mountPath: /opt/gr8, readOnly: true}
+  volumes:
+  - name: gr8
+    image: {reference: "ghcr.io/atgreen/gr8:VERSION", pullPolicy: IfNotPresent}
+```
 
 ## Limits
 

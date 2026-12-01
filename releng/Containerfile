@@ -1,0 +1,7 @@
+# gr8 alone, for a Pod gr8 didn't make to mount read-only as an image volume and
+# run as its first process: gr8 --in-pod (multigr8-1uy.6). gr8 is static, so the
+# image holds nothing else. Built from make release's binaries, one per TARGETARCH.
+FROM scratch
+ARG TARGETARCH
+COPY build/release/gr8-linux-${TARGETARCH} /gr8
+ENTRYPOINT ["/gr8"]

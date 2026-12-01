@@ -1,7 +1,7 @@
 GO ?= go
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: all gr8 test release packages clean help
+.PHONY: all gr8 test release packages image clean help
 all: gr8
 
 gr8:
@@ -24,6 +24,12 @@ release:
 packages: release
 	RELEASE_TAG=$(VERSION) releng/build-packages.sh
 
+# The image holding gr8 alone, for a Pod to mount as an image volume (gr8 --in-pod).
+IMAGE ?= ghcr.io/atgreen/gr8
+CONTAINER ?= podman
+image: release
+	$(CONTAINER) build --platform linux/amd64 -f releng/Containerfile -t $(IMAGE):$(VERSION) .
+
 clean:
 	rm -rf build
 
@@ -33,4 +39,5 @@ help:
 	@echo "  test      Run go vet and the Go tests"
 	@echo "  release   Build build/release/gr8-linux-{amd64,arm64} with checksums"
 	@echo "  packages  Build the RPM and DEB packages (needs nfpm; VERSION=v0.1.0)"
+	@echo "  image     Build $(IMAGE):VERSION, gr8 alone, for a Pod's image volume"
 	@echo "  clean     Remove build/"
