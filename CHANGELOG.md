@@ -7,18 +7,25 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+## [v0.1.5] — 2026-12-01
+
 ### Added
 
 - gr8 says plainly when gr8s is too old, rather than failing with a 403 or 404 or
   weakening its guarantees (podster-5c2b.2, podster-v11u). Before it starts a run it
   reads the server's version and that of this machine's node, and refuses a gr8s
-  release older than the one its packages carry (v1.37.2-gr8s.13), naming which is
+  release older than the one its packages carry (v1.37.2-gr8s.17), naming which is
   old. A node older than gr8s.12 doesn't know gr8's `gr8_` credential stand-ins and
   overwrote every request's credential instead of swapping them. Builds that aren't
   releases aren't checked.
 
 ### Changed
 
+- gr8 needs, and its release carries, gr8s 1.37.2+gr8s.17 (podster-5by4). With it,
+  an exec in a sandbox no longer fails as it ends or reports exit 0 for a lost
+  status, SSH through the egress proxy no longer hangs, a run is no longer held for
+  a minute over a host it never asked for, and nodes keep their sessions under
+  heavy Pod churn.
 - gr8's errors speak of the sandbox, not of Pods, nodes and kubeconfigs, and say
   what to do: "the sandbox didn't start within 2 minutes" for "Pod ... did not
   start", "gr8s doesn't run sandboxes on this machine: gr8 --setup makes it" for "no
@@ -239,7 +246,8 @@ Fixes from a security review of this release (podster-1gmg):
   `$KUBECONFIG`, not after: a `$KUBECONFIG` for some other cluster no longer sends
   gr8's runs there.
 
-[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.5...HEAD
+[v0.1.5]: https://github.com/atgreen/gr8/compare/v0.1.4...v0.1.5
 [v0.1.4]: https://github.com/atgreen/gr8/compare/v0.1.3...v0.1.4
 [v0.1.3]: https://github.com/atgreen/gr8/compare/v0.1.2...v0.1.3
 [v0.1.2]: https://github.com/atgreen/gr8/compare/v0.1.1...v0.1.2
