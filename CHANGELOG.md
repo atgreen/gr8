@@ -7,6 +7,15 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Added
+
+- `gr8 --in-pod` runs a command as a container's first process, in a Pod gr8 didn't
+  make, such as a multigr8 session's (multigr8-1uy.5). It confines the command with
+  Landlock to the working directory, `$HOME`, `/tmp` and what it is granted, tells the
+  agent it is sandboxed (also in `GR8_AGENT_CONTEXT`), passes signals on, reaps every
+  process that ends, and exits with the command's status. gr8s fences the rest from
+  the run's Gr8Run.
+
 ## [v0.1.6] — 2026-12-02
 
 ### Added

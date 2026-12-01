@@ -106,6 +106,12 @@ func tomlString(text string) string {
 // run's namespace when it has one, when gr8 knows how to tell it and the user hasn't
 // set that themselves.
 func WithAgentContext(command []string, namespace string) []string {
+	return withContext(command, agentContext(namespace))
+}
+
+// withContext returns command with the agent told context, when gr8 knows how to
+// tell it and the user hasn't set that themselves.
+func withContext(command []string, context string) []string {
 	if len(command) == 0 {
 		return command
 	}
@@ -113,6 +119,6 @@ func WithAgentContext(command []string, namespace string) []string {
 	if !ok || agent.set(command[1:]) {
 		return command
 	}
-	extra := agent.flags(agentContext(namespace))
+	extra := agent.flags(context)
 	return append(append([]string{command[0]}, extra...), command[1:]...)
 }

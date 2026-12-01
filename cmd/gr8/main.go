@@ -44,6 +44,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "gr8: no internal mode %q\n", os.Args[2])
 		os.Exit(sandbox.ExitCannotRun)
 	}
+	// In a Pod gr8 didn't make, gr8 is the container's first process around the
+	// command (multigr8-1uy.5); gr8s fences the rest from the run's Gr8Run.
+	if len(os.Args) > 1 && os.Args[1] == "--in-pod" {
+		os.Exit(client.InPod(os.Args[2:]))
+	}
 	os.Exit(run())
 }
 
