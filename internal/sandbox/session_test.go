@@ -6,8 +6,14 @@ package sandbox
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -151,4 +157,80 @@ func TestASessionSaysWhetherItsCommandStillRuns(t *testing.T) {
 	if kind, payload := query(); kind != frameExit || string(payload) != `{"status":4}` {
 		t.Errorf("after it ended, the session answered %q %s", kind, payload)
 	}
+}
+
+const sessionPeerChild = "GR8_SESSION_PEER_CHILD"
+
+// listenSession serves s on an abstract socket of the test's own, as hold serves
+// SessionSocket.
+func listenSession(t *testing.T, s *session) string {
+	name := fmt.Sprintf("@gr8s/test-session-%d", os.Getpid())
+	listener, err := net.Listen("unix", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go serveSessionsOn(listener, s)
+	return name
+}
+
+// The sandbox lives in a user namespace of its own, but on kernels before
+// Landlock ABI 6 it still reaches abstract sockets (podster-l07v): hold must not
+// start a command for it, which would run outside the sandbox.
+func TestTheSessionRefusesThePeerInTheSandbox(t *testing.T) {
+	s := &session{}
+	name := listenSession(t, s)
+	planted := filepath.Join(t.TempDir(), "planted")
+	child := exec.Command(os.Args[0], "-test.run=^TestSessionPeerChild$")
+	child.Env = append(os.Environ(), sessionPeerChild+"="+name+"\n"+planted)
+	child.SysProcAttr = &syscall.SysProcAttr{Cloneflags: unix.CLONE_NEWUSER}
+	output, err := child.CombinedOutput()
+	if errors.Is(err, unix.EPERM) || errors.Is(err, unix.ENOSPC) {
+		t.Skip("no unprivileged user namespaces here")
+	}
+	if err != nil {
+		t.Fatalf("child: %v\n%s", err, output)
+	}
+	if !strings.Contains(string(output), "REFUSED") {
+		t.Errorf("the session answered the sandbox:\n%s", output)
+	}
+	if _, err := os.Stat(planted); err == nil {
+		t.Error("the sandbox's command ran")
+	}
+	if s.commandPid() != 0 {
+		t.Error("the session started a command for the sandbox")
+	}
+}
+
+func TestSessionPeerChild(t *testing.T) {
+	env := os.Getenv(sessionPeerChild)
+	if env == "" {
+		t.Skip("run by TestTheSessionRefusesThePeerInTheSandbox")
+	}
+	name, planted, _ := strings.Cut(env, "\n")
+	connection, err := net.Dial("unix", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	if err := writeFrame(connection, frameStart, start("/bin/sh", "-c", "touch "+planted)); err != nil {
+		t.Fatal(err)
+	}
+	_ = connection.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, _, err := readFrame(bufio.NewReader(connection)); err != nil {
+		os.Stdout.WriteString("REFUSED\n")
+	}
+}
+
+func TestTheSessionServesAPeerOutsideTheSandbox(t *testing.T) {
+	s := &session{}
+	name := listenSession(t, s)
+	connection, err := net.Dial("unix", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &client{t: t, conn: connection, reader: bufio.NewReader(connection)}
+	c.send(frameStart, start("/bin/sh", "-c", "echo served; exit 0"))
+	go reap(t, s)
+	c.until("served")
 }
