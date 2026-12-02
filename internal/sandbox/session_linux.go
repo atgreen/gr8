@@ -27,7 +27,9 @@ import (
 // sleeps, gr8 attaches again, and the command never knew.
 
 // SessionSocket is where hold serves the session: an abstract socket, in the Pod's
-// network namespace, so only what runs in the Pod reaches it.
+// network namespace. The sandbox shares that namespace, and before Landlock ABI 6
+// nothing scopes the socket away from it, so hold answers only peers in its own
+// user namespace, which the sandbox has left (podster-l07v).
 const SessionSocket = "@gr8s/gr8-session"
 
 // ExitSessionGone is attach's status when there is no session to attach to, and
@@ -107,13 +109,47 @@ func serveSessions(s *session) {
 		fmt.Fprintf(os.Stderr, "gr8: no session socket: %v\n", err)
 		return
 	}
+	serveSessionsOn(listener, s)
+}
+
+func serveSessionsOn(listener net.Listener, s *session) {
 	for {
 		connection, err := listener.Accept()
 		if err != nil {
 			return
 		}
+		if !inOurUserNamespace(connection) {
+			connection.Close()
+			continue
+		}
 		go s.serve(connection)
 	}
+}
+
+// inOurUserNamespace is true when connection's peer shares this process's user
+// namespace. Anything unknown counts as outside.
+func inOurUserNamespace(connection net.Conn) bool {
+	unixConnection, ok := connection.(*net.UnixConn)
+	if !ok {
+		return false
+	}
+	raw, err := unixConnection.SyscallConn()
+	if err != nil {
+		return false
+	}
+	var credentials *unix.Ucred
+	control := raw.Control(func(fd uintptr) {
+		credentials, err = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
+	})
+	if control != nil || err != nil || credentials.Pid <= 0 {
+		return false
+	}
+	ours, err := os.Readlink("/proc/self/ns/user")
+	if err != nil {
+		return false
+	}
+	theirs, err := os.Readlink(fmt.Sprintf("/proc/%d/ns/user", credentials.Pid))
+	return err == nil && theirs == ours
 }
 
 func (s *session) serve(connection net.Conn) {

@@ -15,6 +15,10 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Fixed
 
+- The sandbox can no longer have the Pod's session run a command outside it
+  (podster-l07v). On kernels before Landlock ABI 6 (Linux 6.12), the sandbox
+  reached hold's session socket and could start or take over the session; hold
+  now answers only peers in its own user namespace, which the sandbox has left.
 - A sandboxed claude's changes to `~/.claude.json` are kept when another claude
   session on the host changed it meanwhile (podster-0ii.9). gr8 dropped them, saying
   the file "changed outside the sandbox meanwhile", and Claude Code rewrites it on
