@@ -7,6 +7,8 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+## [v0.1.8] — 2026-12-02
+
 ### Fixed
 
 - gr8's image runs (multigr8-0e2): in v0.1.7's, `/gr8` was not executable, since the
@@ -328,7 +330,8 @@ Fixes from a security review of this release (podster-1gmg):
   `$KUBECONFIG`, not after: a `$KUBECONFIG` for some other cluster no longer sends
   gr8's runs there.
 
-[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.8...HEAD
+[v0.1.8]: https://github.com/atgreen/gr8/compare/v0.1.7...v0.1.8
 [v0.1.7]: https://github.com/atgreen/gr8/compare/v0.1.6...v0.1.7
 [v0.1.6]: https://github.com/atgreen/gr8/compare/v0.1.5...v0.1.6
 [v0.1.5]: https://github.com/atgreen/gr8/compare/v0.1.4...v0.1.5
