@@ -405,15 +405,13 @@ func (login Login) WriteHostTokens(home string, tokens LoginTokens) error {
 	if err != nil {
 		return err
 	}
-	info, err := os.Stat(login.path(home))
-	if err != nil {
+	if _, err := os.Stat(login.path(home)); err != nil {
 		return err
 	}
-	temporary := login.path(home) + ".gr8"
-	if err := os.WriteFile(temporary, out, info.Mode().Perm()); err != nil {
-		return err
-	}
-	return os.Rename(temporary, login.path(home))
+	// The sandbox can write beside the file, so the tokens go to a temporary file
+	// that must be new, never through a name it could have planted (podster-jk0f).
+	// The directory may be a link: in the sandbox it is a mount, which it can't swap.
+	return replaceFile(filepath.Dir(login.path(home)), filepath.Base(login.path(home)), out, true)
 }
 
 // PlaceholderArg is what the launcher is given to show the sandbox the login's file
