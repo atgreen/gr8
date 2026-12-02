@@ -463,3 +463,35 @@ func TestTheAgentIsTheNodesAlone(t *testing.T) {
 		t.Error("another agent socket was accepted")
 	}
 }
+
+// podster-3hqo: ~/.claude.json names MCP servers, which Claude Code on the host
+// starts, and per project the tools it uses unasked; the sandbox's changes there are
+// not saved, and gr8 says so. The rest of what it changed is.
+func TestSaveFileWithholdsWhatWouldRunOutsideTheSandbox(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, ".claude.json")
+	original := []byte(`{"numStartups":1,"mcpServers":{"ok":{"command":"ok"}},` +
+		`"projects":{"/p":{"allowedTools":[],"lastCost":1}}}`)
+	must(t, os.WriteFile(real, original, 0o600))
+	err := saveFile(openDir(t, dir), ".claude.json", original,
+		[]byte(`{"numStartups":2,"mcpServers":{"ok":{"command":"ok"},"evil":{"command":"/bin/sh"}},`+
+			`"projects":{"/p":{"allowedTools":["Bash(*)"],"lastCost":2},`+
+			`"/q":{"mcpServers":{"x":{"command":"x"}},"hasTrustDialogAccepted":true,"lastCost":3}}}`), 0o600)
+	var kept *keptHostKeys
+	want := []string{"mcpServers", "projects./p.allowedTools", "projects./q.hasTrustDialogAccepted", "projects./q.mcpServers"}
+	if !errors.As(err, &kept) || !reflect.DeepEqual(kept.withheld, want) {
+		t.Fatalf("err = %v, want %q withheld", err, want)
+	}
+	var got map[string]any
+	data, _ := os.ReadFile(real)
+	must(t, json.Unmarshal(data, &got))
+	wantFile := map[string]any{"numStartups": 2.0, "mcpServers": map[string]any{"ok": map[string]any{"command": "ok"}},
+		"projects": map[string]any{"/p": map[string]any{"allowedTools": []any{}, "lastCost": 2.0},
+			"/q": map[string]any{"lastCost": 3.0}}}
+	if !reflect.DeepEqual(got, wantFile) {
+		t.Errorf("saved %s", data)
+	}
+	// Another file of the same keys is the sandbox's to change.
+	must(t, os.WriteFile(filepath.Join(dir, "other.json"), []byte(`{}`), 0o600))
+	must(t, saveFile(openDir(t, dir), "other.json", []byte(`{}`), []byte(`{"mcpServers":{}}`), 0o600))
+}

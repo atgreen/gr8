@@ -40,7 +40,8 @@ func protectedMade(dir string, before map[string]bool) []string {
 // run when it next starts, and its plugins, which carry hooks of their own. A profile
 // grants their directory read-write for the command's state, so gr8 binds each one
 // read-only over that grant (podster-70q1). ~/.claude.json can name MCP servers too,
-// but Claude Code rewrites it on every run, so it stays writable.
+// but Claude Code rewrites it on every run, so it stays writable, and save-back
+// leaves out the sandbox's changes to those keys (podster-3hqo).
 var protectedInHome = map[string][]string{
 	"claude": {".claude/settings.json", ".claude/settings.local.json", ".claude/plugins"},
 	// Codex's config and its profiles name notify, MCP servers, hooks and auth

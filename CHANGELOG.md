@@ -20,6 +20,13 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   name the sandbox could make a link into the project, and the rename then left
   the link in place of the file. They now go to a new temporary file that follows
   no link, which is made `0600`.
+- A sandboxed claude can no longer add an MCP server, or allow itself tools, for
+  claude on the host (podster-3hqo). gr8 saved `~/.claude.json` back whole, and an
+  MCP server the sandbox added there ran unsandboxed the next time you ran claude.
+  The sandbox's changes to `mcpServers`, and per project to `mcpServers`,
+  `enabledMcpjsonServers`, `enableAllProjectMcpServers`, `allowedTools` and
+  `hasTrustDialogAccepted`, are no longer saved, and gr8 names them; the rest of
+  the file is.
 - A sandbox can no longer forge a git worktree so that its next run is granted
   the real home, or anything else (podster-5ln6). In a directory with no `.git`,
   it could write a repository, worktree metadata and a `.beads` symlink, and gr8
