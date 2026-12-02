@@ -7,6 +7,12 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Added
+
+- `gr8 --dashboard` opens the gr8s dashboard as you (podster-1hjf). It runs `gr8s
+  dashboard` with the kubeconfig gr8 uses, which `gr8s dashboard` doesn't look for
+  itself; arguments after `--` go to it, as in `gr8 --dashboard -- --port 9090`.
+
 ## [v0.1.5] — 2026-12-01
 
 ### Added
