@@ -100,6 +100,12 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER}/gr8"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx create --use
+          # It must run before it ships: v0.1.7's /gr8 was not executable.
+          docker buildx build --platform linux/amd64 -f releng/Containerfile -t gr8-smoke --load .
+          docker run --rm gr8-smoke --version
+          mkdir -p "$RUNNER_TEMP/gr8-install"
+          docker run --rm -v "$RUNNER_TEMP/gr8-install:/out" gr8-smoke --install /out
+          test -x "$RUNNER_TEMP/gr8-install/gr8"
           docker buildx build --platform linux/amd64,linux/arm64 -f releng/Containerfile \
             -t "$image:$RELEASE_TAG" --push .
           docker buildx imagetools inspect "$image:$RELEASE_TAG"
