@@ -24,10 +24,10 @@ license: Apache-2.0
 overrides:
   rpm:
     depends:
-      - gr8s >= 1.37.2+gr8s.23
+      - gr8s >= 1.37.2+gr8s.24
   deb:
     depends:
-      - gr8s (>= 1.37.2+gr8s.23)
+      - gr8s (>= 1.37.2+gr8s.24)
 contents:
   - src: build/package-stage/gr8
     dst: /usr/bin/gr8

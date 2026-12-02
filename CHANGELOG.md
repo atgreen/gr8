@@ -7,6 +7,8 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+## [v0.1.7] — 2026-12-02
+
 ### Added
 
 - `gr8 --in-pod` runs a command as a container's first process, in a Pod gr8 didn't
@@ -21,6 +23,12 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 - `gr8 --install DIR` copies gr8 into `DIR`, for a namespace whose Pod Security
   (`restricted`) allows no image volume: an init container running gr8's image puts it
   in an `emptyDir` the agent's container runs it from (multigr8-1uy.14).
+
+### Changed
+
+- gr8 needs, and its release carries, gr8s 1.37.2+gr8s.24. With it, gr8 runs and
+  multigr8 sessions made after one whose namespace token was kept get their
+  stand-ins again (see the gr8s changelog, podster-42oa).
 
 ## [v0.1.6] — 2026-12-02
 
@@ -314,7 +322,8 @@ Fixes from a security review of this release (podster-1gmg):
   `$KUBECONFIG`, not after: a `$KUBECONFIG` for some other cluster no longer sends
   gr8's runs there.
 
-[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.7...HEAD
+[v0.1.7]: https://github.com/atgreen/gr8/compare/v0.1.6...v0.1.7
 [v0.1.6]: https://github.com/atgreen/gr8/compare/v0.1.5...v0.1.6
 [v0.1.5]: https://github.com/atgreen/gr8/compare/v0.1.4...v0.1.5
 [v0.1.4]: https://github.com/atgreen/gr8/compare/v0.1.3...v0.1.4

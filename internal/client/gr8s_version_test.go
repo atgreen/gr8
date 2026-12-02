@@ -21,16 +21,16 @@ func TestGr8sReleaseOrder(t *testing.T) {
 	for _, c := range []struct {
 		version string
 		known   bool
-		older   bool // than v1.37.2-gr8s.23
+		older   bool // than v1.37.2-gr8s.24
 	}{
-		{"v1.37.2-gr8s.23", true, false},
-		{"v1.37.2-gr8s.25", true, false},
+		{"v1.37.2-gr8s.24", true, false},
+		{"v1.37.2-gr8s.26", true, false},
 		{"v1.37.2-gr8s.9", true, true},
-		{"v1.37.2-gr8s.22", true, true},
+		{"v1.37.2-gr8s.23", true, true},
 		{"v1.37.3-gr8s.1", true, false},
 		{"v1.38.0-gr8s.1", true, false},
 		{"v1.36.9-gr8s.40", true, true},
-		{"v1.37.2-gr8s.24+abc", true, false},
+		{"v1.37.2-gr8s.25+abc", true, false},
 		// Builds that aren't releases say nothing gr8 can compare.
 		{"v1.37.2-g501d067+dirty", false, false},
 		{"v0.0.0-unknown", false, false},
