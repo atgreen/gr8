@@ -213,11 +213,13 @@ func TestSessionPeerChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer connection.Close()
-	if err := writeFrame(connection, frameStart, start("/bin/sh", "-c", "touch "+planted)); err != nil {
-		t.Fatal(err)
+	// hold may close the connection before the start frame is written, or after.
+	err = writeFrame(connection, frameStart, start("/bin/sh", "-c", "touch "+planted))
+	if err == nil {
+		_ = connection.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, _, err = readFrame(bufio.NewReader(connection))
 	}
-	_ = connection.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if _, _, err := readFrame(bufio.NewReader(connection)); err != nil {
+	if err != nil {
 		os.Stdout.WriteString("REFUSED\n")
 	}
 }
