@@ -297,9 +297,22 @@ func protectedPaths(hostRoot string, config Config) []protection {
 		if isFile(filepath.Join(hostRoot, root, ".git")) {
 			protections = append(protections, protection{filepath.Join(root, ".git"), true})
 		}
-		// Submodules' repositories, at any depth, run their own hooks and config.
+		// Submodules' repositories, at any depth, run their own hooks and config. Each
+		// directory down to them is pinned first, as .git is, so none can be renamed
+		// aside and made again without the protection (podster-q9fk).
 		for _, git := range []string{filepath.Join(root, ".git"), root} {
-			for _, module := range submoduleRepositories(hostRoot, filepath.Join(git, "modules")) {
+			modules := filepath.Join(git, "modules")
+			repositories := submoduleRepositories(hostRoot, modules)
+			pinned := map[string]bool{}
+			for _, module := range repositories {
+				for _, directory := range directoriesDown(modules, module) {
+					if !pinned[directory] {
+						pinned[directory] = true
+						protections = append(protections, protection{directory, false})
+					}
+				}
+			}
+			for _, module := range repositories {
 				protections = append(protections, protection{filepath.Join(module, "hooks"), true},
 					protection{filepath.Join(module, "config"), true})
 			}
@@ -311,6 +324,21 @@ func protectedPaths(hostRoot string, config Config) []protection {
 		}
 	}
 	return protections
+}
+
+// directoriesDown are top and each directory below it on the way to path, which is
+// under top, parents first.
+func directoriesDown(top, path string) []string {
+	directories := []string{top}
+	relative, err := filepath.Rel(top, path)
+	if err != nil || relative == "." {
+		return directories
+	}
+	for _, name := range strings.Split(relative, string(filepath.Separator)) {
+		top = filepath.Join(top, name)
+		directories = append(directories, top)
+	}
+	return directories
 }
 
 // submoduleRepositories are the git directories under modules, a .git/modules,

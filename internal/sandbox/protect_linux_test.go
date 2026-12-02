@@ -167,3 +167,40 @@ func TestAProtectedPathUnderAFileIsLeftAlone(t *testing.T) {
 		t.Error("a working directory under a file was accepted")
 	}
 }
+
+// podster-q9fk: a submodule's hooks and config were bound read-only, but not the
+// directories holding them, so the command could rename .git/modules/lib aside and
+// make a new lib with hooks of its own. Every directory from .git/modules down to
+// each submodule's repository is pinned, before what is bound read-only in it.
+func TestProtectedPathsPinTheDirectoriesHoldingSubmodules(t *testing.T) {
+	root := t.TempDir()
+	for _, directory := range []string{"work/.git/modules/lib/objects", "work/.git/modules/lib/hooks",
+		"work/.git/modules/lib/modules/deep/objects", "work/.git/modules/vendor/x/objects"} {
+		if err := os.MkdirAll(filepath.Join(root, directory), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{"work/.git/modules/lib/HEAD", "work/.git/modules/lib/modules/deep/HEAD",
+		"work/.git/modules/vendor/x/HEAD"} {
+		if err := os.WriteFile(filepath.Join(root, file), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := map[string]int{}
+	for i, protection := range protectedPaths(root, Config{Cwd: "/work"}) {
+		if !protection.readOnly {
+			at[protection.path] = i + 1
+		} else {
+			at["ro "+protection.path] = i + 1
+		}
+	}
+	for _, path := range []string{"/work/.git/modules", "/work/.git/modules/lib", "/work/.git/modules/lib/modules",
+		"/work/.git/modules/lib/modules/deep", "/work/.git/modules/vendor", "/work/.git/modules/vendor/x"} {
+		if at[path] == 0 {
+			t.Errorf("%s isn't pinned", path)
+		}
+	}
+	if at["/work/.git/modules/lib"] > at["ro /work/.git/modules/lib/hooks"] {
+		t.Error("lib's hooks are bound before lib is pinned, and the pin would cover them")
+	}
+}

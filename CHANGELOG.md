@@ -27,6 +27,11 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   `enabledMcpjsonServers`, `enableAllProjectMcpServers`, `allowedTools` and
   `hasTrustDialogAccepted`, are no longer saved, and gr8 names them; the rest of
   the file is.
+- A sandbox can no longer swap a submodule's git hooks (podster-q9fk). A
+  submodule's `hooks` and `config` were read-only, but the directory holding them
+  wasn't, so the sandbox could rename `.git/modules/lib` aside and make a new
+  `lib` whose hooks git on the host then ran. Every directory from `.git/modules`
+  down to each submodule's repository is now pinned, as `.git` is.
 - A sandbox can no longer forge a git worktree so that its next run is granted
   the real home, or anything else (podster-5ln6). In a directory with no `.git`,
   it could write a repository, worktree metadata and a `.beads` symlink, and gr8
