@@ -3,5 +3,6 @@
 # image holds nothing else. Built from make release's binaries, one per TARGETARCH.
 FROM scratch
 ARG TARGETARCH
-COPY build/release/gr8-linux-${TARGETARCH} /gr8
+# An artifact download drops the executable bit, so it is set here.
+COPY --chmod=0755 build/release/gr8-linux-${TARGETARCH} /gr8
 ENTRYPOINT ["/gr8"]

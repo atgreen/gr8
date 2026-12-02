@@ -7,6 +7,12 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Fixed
+
+- gr8's image runs (multigr8-0e2): in v0.1.7's, `/gr8` was not executable, since the
+  release copied the binary as an artifact download left it. The release now smoke-tests
+  the image (`--version`, `--install`) before it publishes it.
+
 ## [v0.1.7] — 2026-12-02
 
 ### Added
