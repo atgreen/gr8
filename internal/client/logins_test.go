@@ -235,3 +235,30 @@ func TestCodexsLoginKeepsItsIDTokenAndLooksFreshlyRefreshed(t *testing.T) {
 		t.Errorf("last_refresh %q isn't now", document.LastRefresh)
 	}
 }
+
+// podster-jk0f: the sandbox can write beside a login's file, and planted a link at
+// the name gr8 wrote the refreshed tokens to first; they went where it pointed.
+func TestWriteHostTokensFollowsNoLinkPlantedBesideTheFile(t *testing.T) {
+	home := t.TempDir()
+	claude := presetLogins["claude"]
+	writeHomeFile(t, home, ".claude/.credentials.json",
+		`{"claudeAiOauth":{"accessToken":"a1","refreshToken":"r1","expiresAt":1795000000000}}`)
+	stolen := filepath.Join(home, "project", "stolen")
+	writeHomeFile(t, home, "project/stolen", "")
+	if err := os.Symlink(stolen, filepath.Join(home, ".claude/.credentials.json.gr8")); err != nil {
+		t.Fatal(err)
+	}
+	if err := claude.WriteHostTokens(home, LoginTokens{"a2", "r2", 1796000000000}); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(stolen); len(raw) != 0 {
+		t.Errorf("the tokens went through the link: %s", raw)
+	}
+	info, err := os.Lstat(filepath.Join(home, ".claude/.credentials.json"))
+	if err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("the credentials file is no longer a file: %v %v", info, err)
+	}
+	if tokens, _ := claude.HostTokens(home); tokens != (LoginTokens{"a2", "r2", 1796000000000}) {
+		t.Errorf("after writing %+v", tokens)
+	}
+}

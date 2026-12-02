@@ -15,6 +15,11 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Fixed
 
+- Refreshed login tokens can no longer be written where the sandbox points
+  (podster-jk0f). gr8 wrote them first to `FILE.gr8` beside the login's file, a
+  name the sandbox could make a link into the project, and the rename then left
+  the link in place of the file. They now go to a new temporary file that follows
+  no link, which is made `0600`.
 - A sandbox can no longer forge a git worktree so that its next run is granted
   the real home, or anything else (podster-5ln6). In a directory with no `.git`,
   it could write a repository, worktree metadata and a `.beads` symlink, and gr8
