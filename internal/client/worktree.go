@@ -66,9 +66,16 @@ func worktreeShared(worktree, marker string) []string {
 			return nil
 		}
 	}
+	// Where it really is: what is granted is checked, and bound, by that.
+	common, err = filepath.EvalSymlinks(common)
+	if err != nil {
+		return nil
+	}
 	shared := []string{common}
 	if filepath.Base(common) == ".git" {
-		if beads := filepath.Join(filepath.Dir(common), ".beads"); isDirectory(beads) {
+		// A .beads that is a symlink could name anything at all.
+		beads := filepath.Join(filepath.Dir(common), ".beads")
+		if info, err := os.Lstat(beads); err == nil && info.IsDir() {
 			shared = append(shared, beads)
 		}
 	}
@@ -127,4 +134,35 @@ func coreWorktree(gitdir string) string {
 func isDirectory(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// worktreeGrants is what of WorktreeShared(cwd) a run may grant, given the places
+// its sandbox can write: nothing when the repository lies in one of them, where the
+// sandbox could have forged it and what it links to (podster-5ln6), and never all
+// of home (podster-1gmg.2).
+func worktreeGrants(cwd, home string, writable []string) []string {
+	shared := WorktreeShared(cwd)
+	if len(shared) == 0 {
+		return nil
+	}
+	for _, place := range append([]string{cwd}, writable...) {
+		if within(shared[0], realPath(place)) {
+			return nil
+		}
+	}
+	var grants []string
+	for _, path := range shared {
+		if !within(realPath(home), path) {
+			grants = append(grants, path)
+		}
+	}
+	return grants
+}
+
+// realPath is path with its symlinks resolved, or as it is when it can't be.
+func realPath(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return filepath.Clean(path)
 }
