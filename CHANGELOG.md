@@ -7,11 +7,23 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+## [v0.1.6] — 2026-12-02
+
 ### Added
 
 - `gr8 --dashboard` opens the gr8s dashboard as you (podster-1hjf). It runs `gr8s
   dashboard` with the kubeconfig gr8 uses, which `gr8s dashboard` doesn't look for
   itself; arguments after `--` go to it, as in `gr8 --dashboard -- --port 9090`.
+
+### Changed
+
+- gr8 needs, and its release carries, gr8s 1.37.2+gr8s.23. With it, the egress
+  proxy no longer dials a private or loopback address a sandbox names and no longer
+  hands a sandbox real OAuth tokens from a refresh answered chunked; a sandbox can
+  no longer end its node's agent with a bad DNS query; a gr8 user's Pod can mount
+  only host paths that user can reach; a gr8 run's kubectl works from its first
+  command; and HA control planes no longer let a witness act as a voter (see the
+  gr8s changelog).
 
 ### Fixed
 
@@ -287,7 +299,8 @@ Fixes from a security review of this release (podster-1gmg):
   `$KUBECONFIG`, not after: a `$KUBECONFIG` for some other cluster no longer sends
   gr8's runs there.
 
-[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/atgreen/gr8/compare/v0.1.6...HEAD
+[v0.1.6]: https://github.com/atgreen/gr8/compare/v0.1.5...v0.1.6
 [v0.1.5]: https://github.com/atgreen/gr8/compare/v0.1.4...v0.1.5
 [v0.1.4]: https://github.com/atgreen/gr8/compare/v0.1.3...v0.1.4
 [v0.1.3]: https://github.com/atgreen/gr8/compare/v0.1.2...v0.1.3

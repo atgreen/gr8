@@ -15,7 +15,7 @@ import (
 // An older one fails in ways that don't say why, such as a 403 or 404, or a node
 // that doesn't know gr8's credential stand-ins and overwrites instead of swapping
 // them (podster-v11u).
-const RequiredGr8s = "v1.37.2-gr8s.17"
+const RequiredGr8s = "v1.37.2-gr8s.23"
 
 // gr8sRelease is a gr8s release's Kubernetes version and its gr8s suffix.
 type gr8sRelease [4]int
