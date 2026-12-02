@@ -323,12 +323,7 @@ func Run(options Options) (int, error) {
 		}
 	}
 	// A git worktree's repository, and the state tools keep beside it, lie outside it.
-	for _, shared := range WorktreeShared(cwd) {
-		// Never all of home, however a .git file came to name it (podster-1gmg.2).
-		if !within(home, shared) {
-			options.ReadWrite = append(options.ReadWrite, shared)
-		}
-	}
+	options.ReadWrite = append(options.ReadWrite, worktreeGrants(cwd, home, options.ReadWrite)...)
 	options.PlaceholderFiles = grant.Placeholders
 	for name, value := range grant.Env {
 		options.Placeholders = append(options.Placeholders, name+"="+value)

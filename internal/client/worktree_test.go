@@ -117,3 +117,75 @@ func TestWorktreeSharedGrantsOnlyARealRepositoryThatPointsBack(t *testing.T) {
 		t.Errorf("a module that names another worktree: WorktreeShared = %q, want nil", got)
 	}
 }
+
+// podster-5ln6: in a directory with no .git, the sandbox can write a whole
+// self-consistent repository and worktree, with a .beads that is a symlink out
+// to home; the next run granted what the symlink names.
+func TestWorktreeGrantsNothingTheSandboxCouldHaveWritten(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, path string) {
+		t.Helper()
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// forge builds a repository at common, with a linked worktree at worktree.
+	forge := func(common, worktree string) {
+		admin := filepath.Join(common, "worktrees", "x")
+		write(filepath.Join(common, "HEAD"), "")
+		write(filepath.Join(common, "objects", "x"), "")
+		write(filepath.Join(admin, "commondir"), "../..")
+		write(filepath.Join(admin, "gitdir"), filepath.Join(worktree, ".git"))
+		write(filepath.Join(worktree, ".git"), "gitdir: "+admin+"\n")
+	}
+	project := filepath.Join(home, "project")
+	claude := filepath.Join(home, ".claude")
+	write(filepath.Join(home, ".ssh", "id_ed25519"), "")
+	writable := []string{project, claude}
+
+	// The repository inside the working directory, its .beads out to home.
+	forge(filepath.Join(project, "fake", ".git"), project)
+	link("../..", filepath.Join(project, "fake", ".beads"))
+	if got := worktreeGrants(project, home, writable); got != nil {
+		t.Errorf("a repository in the working directory: granted %q", got)
+	}
+
+	// The repository in another place the sandbox can write, its .beads out to ~/.ssh.
+	other := filepath.Join(root, "other")
+	forge(filepath.Join(claude, "x", ".git"), other)
+	link(filepath.Join(home, ".ssh"), filepath.Join(claude, "x", ".beads"))
+	if got := worktreeGrants(other, home, writable); got != nil {
+		t.Errorf("a repository the sandbox can write: granted %q", got)
+	}
+
+	// A real repository whose .beads is a symlink: its git directory, not the link.
+	repo := filepath.Join(root, "repo")
+	worktree := filepath.Join(root, "wt")
+	forge(filepath.Join(repo, ".git"), worktree)
+	link(filepath.Join(home, ".ssh"), filepath.Join(repo, ".beads"))
+	if got, want := worktreeGrants(worktree, home, []string{worktree}), []string{filepath.Join(repo, ".git")}; !slices.Equal(got, want) {
+		t.Errorf("a symlinked .beads: granted %q, want %q", got, want)
+	}
+
+	// A repository reached through a symlinked directory is granted where it really is.
+	write(filepath.Join(repo, ".beads2", "x"), "")
+	os.Remove(filepath.Join(repo, ".beads"))
+	os.Rename(filepath.Join(repo, ".beads2"), filepath.Join(repo, ".beads"))
+	link(root, filepath.Join(root, "via"))
+	write(filepath.Join(worktree, ".git"), "gitdir: "+filepath.Join(root, "via", "repo", ".git", "worktrees", "x")+"\n")
+	write(filepath.Join(repo, ".git", "worktrees", "x", "gitdir"), filepath.Join(worktree, ".git"))
+	want := []string{filepath.Join(repo, ".git"), filepath.Join(repo, ".beads")}
+	if got := worktreeGrants(worktree, home, []string{worktree}); !slices.Equal(got, want) {
+		t.Errorf("through a symlink: granted %q, want %q", got, want)
+	}
+}

@@ -15,6 +15,11 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ### Fixed
 
+- A sandbox can no longer forge a git worktree so that its next run is granted
+  the real home, or anything else (podster-5ln6). In a directory with no `.git`,
+  it could write a repository, worktree metadata and a `.beads` symlink, and gr8
+  granted what the symlink named. gr8 now grants a worktree's repository only
+  where the sandbox can't write, by its real path, and never a symlinked `.beads`.
 - The sandbox can no longer have the Pod's session run a command outside it
   (podster-l07v). On kernels before Landlock ABI 6 (Linux 6.12), the sandbox
   reached hold's session socket and could start or take over the session; hold
