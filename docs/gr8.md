@@ -785,6 +785,68 @@ The node reads only `commands`, `namespaceSelector` and `egress`. It chooses the
 profile from the Pod's command label and its namespace, never from anything the
 Pod itself sets.
 
+## In a Pod gr8 didn't make
+
+`gr8 --in-pod` runs a command as a container's first process, for a Pod something
+else made, such as a [multigr8](https://github.com/atgreen/multigr8) session's. The
+container is already the command's view, and gr8s fences its network and credentials
+from the run's Gr8Run, so gr8 does only what is left inside the Pod:
+
+- confines the command with Landlock: it may write the working directory, `$HOME`,
+  `/tmp` and what `--rw` or the policy grants, and read the rest;
+- tells the agent it is sandboxed, as `--append-system-prompt` for Claude Code and
+  `developer_instructions` for Codex, and in `GR8_AGENT_CONTEXT` for a wrapper that
+  starts the agent itself;
+- passes signals on to the command, reaps every process that ends, as PID 1 must, and
+  exits with the command's status.
+
+```sh
+gr8 --in-pod [--cwd DIR] [--rw PATH] [--ro PATH] [--policy FILE] -- COMMAND [ARG...]
+```
+
+`--policy` reads a policy file, or a Gr8Run's `spec.policy`, for its `home` grants
+(relative to `$HOME`) and `env`. A Pod can't hide files yet, so a policy with `hide`
+is refused.
+
+gr8 is static, so it runs in any image. Each release publishes it alone, as
+`ghcr.io/atgreen/gr8:VERSION`, for a Pod to mount read-only as an image volume and run
+first (`make image` builds it locally):
+
+```yaml
+spec:
+  containers:
+  - name: agent
+    image: registry.fedoraproject.org/fedora-toolbox:44
+    command: ["/opt/gr8/gr8", "--in-pod", "--", "claude"]
+    volumeMounts:
+    - {name: gr8, mountPath: /opt/gr8, readOnly: true}
+  volumes:
+  - name: gr8
+    image: {reference: "ghcr.io/atgreen/gr8:VERSION", pullPolicy: IfNotPresent}
+```
+
+Pod Security's `restricted` level allows no image volume. There, an init container
+running the same image copies gr8 into an `emptyDir` with `gr8 --install DIR`:
+
+```yaml
+spec:
+  initContainers:
+  - name: gr8
+    image: ghcr.io/atgreen/gr8:VERSION
+    command: ["/gr8", "--install", "/opt/gr8"]
+    volumeMounts:
+    - {name: gr8, mountPath: /opt/gr8}
+  containers:
+  - name: agent
+    image: registry.fedoraproject.org/fedora-toolbox:44
+    command: ["/opt/gr8/gr8", "--in-pod", "--", "claude"]
+    volumeMounts:
+    - {name: gr8, mountPath: /opt/gr8, readOnly: true}
+  volumes:
+  - name: gr8
+    emptyDir: {}
+```
+
 ## Limits
 
 - **Linux only.** gr8 needs a gr8s node on the same host.

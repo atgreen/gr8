@@ -67,6 +67,43 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  # gr8 alone, as an image a Pod mounts read-only and runs as gr8 --in-pod
+  # (multigr8-1uy.6). FROM scratch with no RUN, so both architectures build here
+  # from the build job's binaries, without emulation.
+  image:
+    name: Publish the gr8 image
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out the Containerfile
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Download binaries
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release
+          path: build/release
+
+      - name: Build and push ghcr.io/atgreen/gr8
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          cd build/release && sha256sum -c gr8-linux-amd64.sha256 gr8-linux-arm64.sha256 && cd ../..
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER}/gr8"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 -f releng/Containerfile \
+            -t "$image:$RELEASE_TAG" --push .
+          docker buildx imagetools inspect "$image:$RELEASE_TAG"
+
   release:
     name: Publish tagged release
     needs: build

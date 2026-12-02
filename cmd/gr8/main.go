@@ -44,6 +44,16 @@ func main() {
 		fmt.Fprintf(os.Stderr, "gr8: no internal mode %q\n", os.Args[2])
 		os.Exit(sandbox.ExitCannotRun)
 	}
+	// In a Pod gr8 didn't make, gr8 is the container's first process around the
+	// command (multigr8-1uy.5); gr8s fences the rest from the run's Gr8Run.
+	if len(os.Args) > 1 && os.Args[1] == "--in-pod" {
+		os.Exit(client.InPod(os.Args[2:]))
+	}
+	// Where a Pod may mount no image, an init container puts gr8 in an emptyDir
+	// for the agent's container (multigr8-1uy.14).
+	if len(os.Args) > 1 && os.Args[1] == "--install" {
+		os.Exit(client.Install(os.Args[2:]))
+	}
 	os.Exit(run())
 }
 

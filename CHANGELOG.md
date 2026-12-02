@@ -7,6 +7,21 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Added
+
+- `gr8 --in-pod` runs a command as a container's first process, in a Pod gr8 didn't
+  make, such as a multigr8 session's (multigr8-1uy.5). It confines the command with
+  Landlock to the working directory, `$HOME`, `/tmp` and what it is granted, tells the
+  agent it is sandboxed (also in `GR8_AGENT_CONTEXT`), passes signals on, reaps every
+  process that ends, and exits with the command's status. gr8s fences the rest from
+  the run's Gr8Run.
+- Each release publishes `ghcr.io/atgreen/gr8:VERSION`, an image holding gr8 alone,
+  for amd64 and arm64, for a Pod to mount as an image volume and run as
+  `gr8 --in-pod` (multigr8-1uy.6). `make image` builds it locally.
+- `gr8 --install DIR` copies gr8 into `DIR`, for a namespace whose Pod Security
+  (`restricted`) allows no image volume: an init container running gr8's image puts it
+  in an `emptyDir` the agent's container runs it from (multigr8-1uy.14).
+
 ## [v0.1.6] — 2026-12-02
 
 ### Added
