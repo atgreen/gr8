@@ -443,7 +443,10 @@ func (v *view) saveBack() []error {
 			problems = append(problems, fmt.Errorf("not saving %s: %w", file.path, err))
 			continue
 		}
-		if err := saveFile(file.dirFD, file.name, file.original, current, file.mode); err != nil {
+		var kept *keptHostKeys
+		if err := saveFile(file.dirFD, file.name, file.original, current, file.mode); errors.As(err, &kept) {
+			problems = append(problems, fmt.Errorf("%s: %w", file.path, err))
+		} else if err != nil {
 			problems = append(problems, fmt.Errorf("not saving %s: %w", file.path, err))
 		}
 	}
@@ -461,7 +464,8 @@ func (v *view) close() {
 var errChangedMeanwhile = errors.New("it changed outside the sandbox meanwhile")
 
 // saveFile replaces name in dirFD with current, atomically, if current
-// differs from original and the real file still holds original.
+// differs from original and the real file still holds original. When the real
+// file changed too, a JSON object is merged (mergeJSON); anything else is left.
 func saveFile(dirFD int, name string, original, current []byte, mode os.FileMode) error {
 	if original != nil && bytes.Equal(original, current) {
 		return nil
@@ -470,8 +474,16 @@ func saveFile(dirFD int, name string, original, current []byte, mode os.FileMode
 	if err != nil && !errors.Is(err, unix.ENOENT) {
 		return err
 	}
+	var kept error
 	if !bytes.Equal(real, original) || (real == nil) != (original == nil) {
-		return errChangedMeanwhile
+		merged, conflicts, ok := mergeJSON(original, current, real)
+		if !ok {
+			return errChangedMeanwhile
+		}
+		current = merged
+		if len(conflicts) > 0 {
+			kept = &keptHostKeys{conflicts}
+		}
 	}
 	temporary := fmt.Sprintf(".%s.gr8-%d", name, os.Getpid())
 	fd, err := unix.Openat(dirFD, temporary,
@@ -492,8 +504,9 @@ func saveFile(dirFD int, name string, original, current []byte, mode os.FileMode
 	}
 	if err != nil {
 		_ = unix.Unlinkat(dirFD, temporary, 0)
+		return err
 	}
-	return err
+	return kept
 }
 
 // readAt reads name in dirFD, not following a symbolic link, and returns
