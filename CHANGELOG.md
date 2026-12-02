@@ -13,6 +13,15 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   dashboard` with the kubeconfig gr8 uses, which `gr8s dashboard` doesn't look for
   itself; arguments after `--` go to it, as in `gr8 --dashboard -- --port 9090`.
 
+### Fixed
+
+- A sandboxed claude's changes to `~/.claude.json` are kept when another claude
+  session on the host changed it meanwhile (podster-0ii.9). gr8 dropped them, saying
+  the file "changed outside the sandbox meanwhile", and Claude Code rewrites it on
+  every run. A JSON object changed on both sides is now merged key by key; where both
+  changed the same key, this machine's value stays and gr8 names the key. Other
+  files changed on both sides are still left as they are.
+
 ## [v0.1.5] — 2026-12-01
 
 ### Added

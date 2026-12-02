@@ -229,6 +229,46 @@ func TestSaveFileKeepsAChangeMadeOutsideMeanwhile(t *testing.T) {
 	}
 }
 
+// Claude Code rewrites ~/.claude.json on every run, so another session on the host
+// changes it while a sandboxed one runs, and the sandbox's changes were dropped
+// (podster-0ii.9). A JSON object changed on both sides is merged key by key.
+func TestSaveFileMergesAJSONObjectChangedOnBothSides(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, ".claude.json")
+	must(t, os.WriteFile(real, []byte(`{"a":1,"b":{"x":1,"y":1},"c":1,"gone":1}`), 0o600))
+	// Outside: b.y and c changed. In the sandbox: a and b.x changed, d added, gone removed.
+	original := []byte(`{"a":1,"b":{"x":1,"y":1},"c":1,"gone":1}`)
+	must(t, os.WriteFile(real, []byte(`{"a":1,"b":{"x":1,"y":3},"c":5,"gone":1}`), 0o600))
+	must(t, saveFile(openDir(t, dir), ".claude.json", original,
+		[]byte(`{"a":2,"b":{"x":2,"y":1},"c":1,"d":1}`), 0o600))
+	var got map[string]any
+	data, _ := os.ReadFile(real)
+	must(t, json.Unmarshal(data, &got))
+	want := map[string]any{"a": 2.0, "b": map[string]any{"x": 2.0, "y": 3.0}, "c": 5.0, "d": 1.0}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("merged %s, want %v", data, want)
+	}
+}
+
+// A key both changed keeps the host's value, and gr8 names it.
+func TestSaveFileKeepsTheHostsValueWhereBothChangedAKey(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, ".claude.json")
+	must(t, os.WriteFile(real, []byte(`{"a":3,"b":{"x":3},"c":1}`), 0o600))
+	err := saveFile(openDir(t, dir), ".claude.json", []byte(`{"a":1,"b":{"x":1},"c":1}`),
+		[]byte(`{"a":2,"b":{"x":2},"c":2}`), 0o600)
+	var kept *keptHostKeys
+	if !errors.As(err, &kept) || !reflect.DeepEqual(kept.keys, []string{"a", "b.x"}) {
+		t.Fatalf("err = %v, want the host's a and b.x kept", err)
+	}
+	var got map[string]any
+	data, _ := os.ReadFile(real)
+	must(t, json.Unmarshal(data, &got))
+	if !reflect.DeepEqual(got, map[string]any{"a": 3.0, "b": map[string]any{"x": 3.0}, "c": 2.0}) {
+		t.Errorf("merged %s", data)
+	}
+}
+
 func TestSaveFileCreatesAFileTheCommandCreated(t *testing.T) {
 	dir := t.TempDir()
 	must(t, saveFile(openDir(t, dir), "new", nil, []byte("n"), 0o600))
