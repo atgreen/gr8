@@ -9,6 +9,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
+	"syscall"
 
 	"github.com/atgreen/gr8/internal/client"
 	"github.com/atgreen/gr8/internal/sandbox"
@@ -49,7 +51,7 @@ func run() int {
 	var options client.Options
 	var readOnly, readWrite, env, allow, publishes, hides stringList
 	var login, logout string
-	var logins, setup, sessions, history, historyVerify, showVersion bool
+	var logins, setup, sessions, history, historyVerify, showVersion, dashboard bool
 	var attach string
 	flags := flag.NewFlagSet("gr8", flag.ExitOnError)
 	flags.Usage = func() {
@@ -80,6 +82,7 @@ func run() int {
 	flags.BoolVar(&logins, "logins", false, "list the logins gr8 knows and which are stored")
 	flags.StringVar(&attach, "attach", "", "come back to the running command in the run `POD` (see --sessions)")
 	flags.BoolVar(&sessions, "sessions", false, "list your runs, which --attach comes back to")
+	flags.BoolVar(&dashboard, "dashboard", false, "open the gr8s dashboard as you, with gr8's kubeconfig; ARGs after -- go to gr8s dashboard, such as -- --port N")
 	flags.BoolVar(&history, "history", false, "list your last gr8 runs: what each reached and was refused")
 	flags.BoolVar(&historyVerify, "history-verify", false, "check that your run history is as gr8 wrote it")
 	flags.Var(&readOnly, "ro", "also allow reading `PATH` (repeatable)")
@@ -121,9 +124,17 @@ func run() int {
 			fmt.Fprintf(os.Stderr, "gr8 --setup: %s\n", client.Explain(err, options.Verbose))
 			return 1
 		}
-		if flags.NArg() == 0 && login == "" && logout == "" && !logins && attach == "" && !sessions {
+		if flags.NArg() == 0 && login == "" && logout == "" && !logins && attach == "" && !sessions && !dashboard {
 			return 0
 		}
+	}
+	if dashboard {
+		gr8s, err := exec.LookPath("gr8s")
+		if err == nil {
+			err = syscall.Exec(gr8s, append([]string{"gr8s"}, client.DashboardArgs(options.Kubeconfig, os.Getenv, home, flags.Args())...), os.Environ())
+		}
+		fmt.Fprintf(os.Stderr, "gr8 --dashboard: %v\n", err)
+		return 1
 	}
 	if options.Namespace == "" {
 		options.Namespace = client.DefaultNamespace(options.Kubeconfig)

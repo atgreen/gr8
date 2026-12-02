@@ -226,8 +226,11 @@ Live network telemetry includes DNS decisions, connection verdicts and inspected
 ### Watch it live
 
 ```sh
-gr8s dashboard --kubeconfig ~/.config/gr8/kubeconfig
+gr8 --dashboard
 ```
+
+It runs `gr8s dashboard` with gr8's own kubeconfig; arguments after `--` go to it,
+such as `gr8 --dashboard -- --port 9090 --no-launch`.
 
 The gr8s dashboard draws each sandbox and every site it talks to as a live map.
 Select a connection to see the policy rule that allowed it, or why it was
