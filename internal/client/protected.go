@@ -36,21 +36,10 @@ func protectedMade(dir string, before map[string]bool) []string {
 }
 
 // protectedInHome are, by command, the files and directories in $HOME that make it
-// run commands later, outside the sandbox: Claude Code's user settings, whose hooks
-// run when it next starts, and its plugins, which carry hooks of their own. A profile
+// run commands later, outside the sandbox (podster-70q1, podster-umv6.1). A profile
 // grants their directory read-write for the command's state, so gr8 binds each one
-// read-only over that grant (podster-70q1). ~/.claude.json can name MCP servers too,
-// but Claude Code rewrites it on every run, so it stays writable, and save-back
-// leaves out the sandbox's changes to those keys (podster-3hqo).
-var protectedInHome = map[string][]string{
-	"claude": {".claude/settings.json", ".claude/settings.local.json", ".claude/plugins"},
-	// Codex's config and its profiles name notify, MCP servers, hooks and auth
-	// commands; hooks.json and .env are read at start and rules decide what it runs
-	// unasked; and packages holds the standalone installer's codex, the one ~/.local/bin
-	// links to.
-	"codex": {".codex/config.toml", ".codex/*.config.toml", ".codex/hooks.json", ".codex/.env",
-		".codex/rules", ".codex/packages"},
-}
+// read-only over that grant.
+var protectedInHome = sandbox.AgentHomeConfig
 
 // homeProtected are command's protectedInHome paths, absolute, that lie in one of
 // readWrite, the directories the run may write: only there can the sandbox change

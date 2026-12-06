@@ -53,6 +53,41 @@ var builtinProfiles = []SandboxProfile{
 		p.Home.ReadOnly = []string{".agents"}
 		return p
 	}(),
+	// The other coding agents' state and caches, as agent-safehouse grants them,
+	// checked against each one's source (podster-umv6.1), and the skills they share.
+	agentProfile([]string{"opencode"}, []string{".local/share/opencode/", ".config/opencode/", ".cache/opencode/",
+		".local/state/opencode/", ".opencode/"},
+		// The instructions and skills it reads from Claude Code's home; not its login.
+		".claude/CLAUDE.md", ".claude/skills"),
+	// Kilo is OpenCode's fork; kilo-uts holds its own account's login. It reads the
+	// older Kilo Code's rules and modes.
+	agentProfile([]string{"kilo", "kilocode"}, []string{".local/share/kilo/", ".local/share/kilo-uts/", ".config/kilo/",
+		".cache/kilo/", ".local/state/kilo/", ".kilo/"}, ".kilocode", ".kilocodemodes"),
+	agentProfile([]string{"amp"}, []string{".config/amp/", ".local/share/amp/", ".cache/amp/", ".amp/"}, ".config/agents"),
+	// Copilot unpacks itself into its cache.
+	agentProfile([]string{"copilot"}, []string{".copilot/", ".cache/copilot/"}),
+	agentProfile([]string{"gemini"}, []string{".gemini/"}),
+	// Aider reads its configuration from home; ~/.env, which it also reads, holds
+	// other tools' secrets and isn't granted.
+	agentProfile([]string{"aider"}, []string{".aider/"}, ".aider.conf.yml", ".aider.model.settings.yml",
+		".aider.model.metadata.json"),
+	agentProfile([]string{"goose"}, []string{".config/goose/", ".local/share/goose/", ".local/state/goose/"}, ".goose"),
+	agentProfile([]string{"auggie"}, []string{".augment/"}),
+	agentProfile([]string{"pi"}, []string{".pi/"}),
+	// Cursor's agent is installed as agent too.
+	agentProfile([]string{"cursor-agent", "agent"}, []string{".cursor/", ".config/cursor/", ".local/share/cursor-agent/"}),
+	agentProfile([]string{"cline"}, []string{".cline/"}, "Documents/Cline"),
+	agentProfile([]string{"droid"}, []string{".factory/"}),
+}
+
+// agentProfile is a coding agent's profile: its state, made before the run when
+// missing, and what else it reads besides the skills coding agents share.
+func agentProfile(commands, readWrite []string, readOnly ...string) SandboxProfile {
+	var p SandboxProfile
+	p.Commands = commands
+	p.Home.ReadWrite = readWrite
+	p.Home.ReadOnly = append([]string{".agents"}, readOnly...)
+	return p
 }
 
 // defaultReadOnly is what every command reads in home: git's configuration, and the

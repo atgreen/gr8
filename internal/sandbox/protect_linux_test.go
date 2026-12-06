@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -202,5 +203,76 @@ func TestProtectedPathsPinTheDirectoriesHoldingSubmodules(t *testing.T) {
 	}
 	if at["/work/.git/modules/lib"] > at["ro /work/.git/modules/lib/hooks"] {
 		t.Error("lib's hooks are bound before lib is pinned, and the pin would cover them")
+	}
+}
+
+func TestProtectedPathsCoverEveryAgentsProjectConfig(t *testing.T) {
+	// podster-umv6.1: each coding agent's project configuration that starts MCP
+	// servers, hooks, plugins or commands, or widens what it may do, is read-only,
+	// and the directories holding it are pinned so it can't be moved aside.
+	root := t.TempDir()
+	for _, directory := range []string{".gemini", ".cursor", ".factory", ".augment", ".github/copilot", ".amp", ".pi",
+		".cline", ".clinerules", ".agents", ".kilo", ".kilocode", ".goose", ".config/goose"} {
+		if err := os.MkdirAll(filepath.Join(root, "work", directory), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readOnly, pinned := map[string]bool{}, map[string]bool{}
+	for _, protection := range protectedPaths(root, Config{Cwd: "/work"}) {
+		if protection.readOnly {
+			readOnly[protection.path] = true
+		} else {
+			pinned[protection.path] = true
+		}
+	}
+	for _, name := range []string{
+		".gemini/settings.json", ".gemini/.env", ".gemini/commands", ".gemini/extensions",
+		"opencode.json", "opencode.jsonc", ".opencode/opencode.json", ".opencode/plugins", ".opencode/commands",
+		"kilo.json", "kilo.jsonc", ".kilo/mcp.json", ".kilo/plugins", ".kilocode", ".kilocodemodes",
+		".cursor/mcp.json", ".cursor/cli.json", ".cursor/hooks.json",
+		".factory/settings.json", ".factory/settings.local.json", ".factory/hooks.json", ".factory/mcp.json", ".factory/hooks",
+		".augment/settings.json", ".augment/settings.local.json", ".augment/commands",
+		".github/copilot/settings.json", ".github/copilot/settings.local.json", ".github/hooks", ".github/mcp.json",
+		".amp/settings.json", ".amp/plugins",
+		".pi/settings.json", ".pi/mcp.json", ".pi/extensions",
+		".cline/hooks", ".cline/plugins", ".clinerules/hooks",
+		".agents/plugins", ".goose/recipes", ".config/goose/settings.json",
+		".aider.conf.yml",
+	} {
+		if !readOnly[filepath.Join("/work", name)] {
+			t.Errorf("%s isn't read-only", name)
+		}
+	}
+	for _, name := range []string{".gemini", ".cursor", ".factory", ".augment", ".github", ".github/copilot", ".amp", ".pi",
+		".cline", ".clinerules", ".agents", ".goose", ".config", ".config/goose", ".kilo"} {
+		if !pinned[filepath.Join("/work", name)] {
+			t.Errorf("%s isn't pinned", name)
+		}
+	}
+	// A directory that isn't there isn't pinned.
+	if pinned["/work/.opencode"] {
+		t.Error("a missing directory was pinned")
+	}
+}
+
+func TestASharedHomeKeepsEveryAgentsConfigReadOnly(t *testing.T) {
+	// Run from $HOME, a command writes the real home, so each agent's configuration
+	// that runs code later is protected there, whichever command runs (podster-umv6.1).
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "home/u"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	readOnly := map[string]bool{}
+	for _, protection := range protectedPaths(root, Config{Cwd: "/home/u", Home: "/home/u"}) {
+		if protection.readOnly {
+			readOnly[protection.path] = true
+		}
+	}
+	for command, names := range AgentHomeConfig {
+		for _, name := range names {
+			if !strings.Contains(name, "*") && !readOnly[filepath.Join("/home/u", name)] {
+				t.Errorf("%s's %s isn't read-only in a shared home", command, name)
+			}
+		}
 	}
 }
