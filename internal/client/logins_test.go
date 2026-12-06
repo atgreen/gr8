@@ -262,3 +262,38 @@ func TestWriteHostTokensFollowsNoLinkPlantedBesideTheFile(t *testing.T) {
 		t.Errorf("after writing %+v", tokens)
 	}
 }
+
+func TestALoginReadsTokensUnderAKeyHoldingAURLOrAName(t *testing.T) {
+	// podster-umv6.2: Copilot's token is under its user's login, Amp's under a URL.
+	home := t.TempDir()
+	copilot := Login{Commands: []string{"copilot"}, File: ".copilot/config.json", AccessToken: "copilotTokens/*",
+		Inject: LoginInject{Hosts: []string{"api.github.com"}}}
+	writeHomeFile(t, home, ".copilot/config.json",
+		`{"copilotTokens":{"https://github.com:octocat":"gho_1"},"lastLoggedInUser":{"login":"octocat"}}`)
+	if tokens, err := copilot.HostTokens(home); err != nil || tokens.AccessToken != "gho_1" {
+		t.Fatalf("copilot %+v %v", tokens, err)
+	}
+	if err := copilot.WriteHostTokens(home, LoginTokens{AccessToken: "gho_2"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(home, ".copilot/config.json"))
+	if !strings.Contains(string(raw), `"https://github.com:octocat": "gho_2"`) || !strings.Contains(string(raw), "lastLoggedInUser") {
+		t.Errorf("copilot after writing: %s", raw)
+	}
+	amp := Login{Commands: []string{"amp"}, File: ".local/share/amp/secrets.json",
+		AccessToken: "apiKey@https:~1~1ampcode.com~1", Inject: LoginInject{Hosts: []string{"ampcode.com"}}}
+	writeHomeFile(t, home, ".local/share/amp/secrets.json", `{"apiKey@https://ampcode.com/":"sgamp_1"}`)
+	if tokens, err := amp.HostTokens(home); err != nil || tokens.AccessToken != "sgamp_1" {
+		t.Fatalf("amp %+v %v", tokens, err)
+	}
+	// The sandbox's copy is keyed alike, and a key path can't hold the , that
+	// separates them there.
+	if arg := amp.PlaceholderArg(home); !strings.HasSuffix(arg, "#apiKey@https:~1~1ampcode.com~1") {
+		t.Errorf("placeholder %q", arg)
+	}
+	bad := amp
+	bad.AccessToken = "a,b"
+	if err := bad.validate("amp"); err == nil {
+		t.Error("a key path with a comma was accepted")
+	}
+}

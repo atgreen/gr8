@@ -20,6 +20,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/yaml"
+
+	"github.com/atgreen/gr8/internal/sandbox"
 )
 
 // A login (podster-wv1w.20) is how a command-line tool keeps an OAuth login, and
@@ -41,7 +43,8 @@ type Login struct {
 	// it ends in .yaml or .yml.
 	File string `json:"file"`
 	// AccessToken, RefreshToken and ExpiresAt are key paths into File, split on /
-	// (a key may hold dots); RefreshToken and ExpiresAt are optional.
+	// (a key may hold dots); within a key ~1 is / and ~0 is ~, as in a JSON Pointer,
+	// and * is a map's only entry. RefreshToken and ExpiresAt are optional.
 	AccessToken  string `json:"accessToken"`
 	RefreshToken string `json:"refreshToken,omitempty"`
 	ExpiresAt    string `json:"expiresAt,omitempty"`
@@ -144,6 +147,10 @@ func (login Login) validate(name string) error {
 		return fmt.Errorf("login %s: file must be relative to $HOME, without ..", name)
 	case login.AccessToken == "":
 		return fmt.Errorf("login %s names no accessToken key", name)
+	case slices.ContainsFunc([]string{login.AccessToken, login.RefreshToken, login.ExpiresAt, login.RefreshedAt},
+		func(path string) bool { return strings.ContainsAny(path, ",#") }):
+		// The sandbox is handed a login's key paths after a # and separated by commas.
+		return fmt.Errorf("login %s: a key path can't hold , or #", name)
 	case len(login.Inject.Hosts) == 0:
 		return fmt.Errorf("login %s names no hosts to inject into", name)
 	case login.Refresh != nil && (login.RefreshToken == "" || len(login.Refresh.Hosts) == 0 ||
@@ -286,37 +293,6 @@ func (login Login) readFile(home string) (map[string]any, error) {
 	return document, nil
 }
 
-func lookupPath(document map[string]any, path string) (any, bool) {
-	var node any = document
-	for _, key := range strings.Split(path, "/") {
-		object, ok := node.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		if node, ok = object[key]; !ok {
-			return nil, false
-		}
-	}
-	return node, true
-}
-
-func setPath(document map[string]any, path string, value any) bool {
-	keys := strings.Split(path, "/")
-	object := document
-	for _, key := range keys[:len(keys)-1] {
-		next, ok := object[key].(map[string]any)
-		if !ok {
-			return false
-		}
-		object = next
-	}
-	if _, ok := object[keys[len(keys)-1]]; !ok {
-		return false
-	}
-	object[keys[len(keys)-1]] = value
-	return true
-}
-
 // HostTokens reads the login's tokens from the tool's own file.
 func (login Login) HostTokens(home string) (LoginTokens, error) {
 	document, err := login.readFile(home)
@@ -324,19 +300,19 @@ func (login Login) HostTokens(home string) (LoginTokens, error) {
 		return LoginTokens{}, err
 	}
 	var tokens LoginTokens
-	if value, ok := lookupPath(document, login.AccessToken); ok {
+	if value, ok := sandbox.LookupKey(document, login.AccessToken); ok {
 		tokens.AccessToken, _ = value.(string)
 	}
 	if tokens.AccessToken == "" {
 		return LoginTokens{}, fmt.Errorf("~/%s holds no %s; log in with the tool first", login.File, login.AccessToken)
 	}
 	if login.RefreshToken != "" {
-		if value, ok := lookupPath(document, login.RefreshToken); ok {
+		if value, ok := sandbox.LookupKey(document, login.RefreshToken); ok {
 			tokens.RefreshToken, _ = value.(string)
 		}
 	}
 	if login.ExpiresAt != "" {
-		if value, ok := lookupPath(document, login.ExpiresAt); ok {
+		if value, ok := sandbox.LookupKey(document, login.ExpiresAt); ok {
 			tokens.ExpiresAt = login.expiryMillis(value)
 		}
 	}
@@ -389,12 +365,12 @@ func (login Login) WriteHostTokens(home string, tokens LoginTokens) error {
 	if err != nil {
 		return err
 	}
-	setPath(document, login.AccessToken, tokens.AccessToken)
+	sandbox.SetKey(document, login.AccessToken, tokens.AccessToken)
 	if login.RefreshToken != "" && tokens.RefreshToken != "" {
-		setPath(document, login.RefreshToken, tokens.RefreshToken)
+		sandbox.SetKey(document, login.RefreshToken, tokens.RefreshToken)
 	}
 	if login.ExpiresAt != "" && tokens.ExpiresAt != 0 {
-		setPath(document, login.ExpiresAt, login.expiryValue(tokens.ExpiresAt))
+		sandbox.SetKey(document, login.ExpiresAt, login.expiryValue(tokens.ExpiresAt))
 	}
 	var out []byte
 	if login.yamlFile() {

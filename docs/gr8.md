@@ -657,6 +657,13 @@ acme:
   allow: [cdn.acme.example]             # optional: other hosts it reaches, with no token
 ```
 
+A key path's keys are split on `/`. Within a key, `~1` stands for `/` and `~0` for
+`~`, as in a JSON Pointer, so Amp's `"apiKey@https://ampcode.com/"` is
+`apiKey@https:~1~1ampcode.com~1`. A `*` is a map's only entry, for a key that holds a
+user's name: Copilot's token is `copilotTokens/*`, under
+`"https://github.com:<login>"`. With more than one entry, `*` matches none. A key path
+can't hold `,` or `#`.
+
 A policy file can carry a stored login for one run: `credentials: [{from:
 login:acme}]`.
 

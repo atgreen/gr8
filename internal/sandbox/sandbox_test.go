@@ -495,3 +495,49 @@ func TestSaveFileWithholdsWhatWouldRunOutsideTheSandbox(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(dir, "other.json"), []byte(`{}`), 0o600))
 	must(t, saveFile(openDir(t, dir), "other.json", []byte(`{}`), []byte(`{"mcpServers":{}}`), 0o600))
 }
+
+func TestKeyPathsTakeJSONPointerEscapesAndAStar(t *testing.T) {
+	// podster-umv6.2: Copilot keeps its token under a key holding a URL and the user's
+	// login (copilotTokens["https://github.com:octocat"]), Amp under
+	// "apiKey@https://ampcode.com/". ~1 is / and ~0 is ~ within a key, as in RFC 6901,
+	// and * is a map's only entry.
+	document := map[string]any{
+		"copilotTokens":               map[string]any{"https://github.com:octocat": "gho_real"},
+		"apiKey@https://ampcode.com/": "amp-real",
+		"a~b":                         map[string]any{"c/d": "tilde"},
+		"two":                         map[string]any{"x": "1", "y": "2"},
+		"plain":                       map[string]any{"token": "p"},
+	}
+	for path, want := range map[string]any{
+		"copilotTokens/*": "gho_real",
+		"copilotTokens/https:~1~1github.com:octocat": "gho_real",
+		"apiKey@https:~1~1ampcode.com~1":             "amp-real",
+		"a~0b/c~1d":                                  "tilde",
+		"plain/token":                                "p",
+	} {
+		if got, ok := LookupKey(document, path); !ok || got != want {
+			t.Errorf("%s: got %v %v", path, got, ok)
+		}
+	}
+	// * names a map's only entry: with two, which is meant is unknown.
+	for _, path := range []string{"two/*", "plain/missing", "plain/token/deeper", "~01"} {
+		if got, ok := LookupKey(document, path); ok {
+			t.Errorf("%s found %v", path, got)
+		}
+	}
+	if !SetKey(document, "copilotTokens/*", "stand-in") || document["copilotTokens"].(map[string]any)["https://github.com:octocat"] != "stand-in" {
+		t.Errorf("set through *: %v", document["copilotTokens"])
+	}
+	if !SetKey(document, "apiKey@https:~1~1ampcode.com~1", "stand-in") || document["apiKey@https://ampcode.com/"] != "stand-in" {
+		t.Error("set an escaped key")
+	}
+	// A key that isn't there is never made.
+	if SetKey(document, "plain/new", "x") || SetKey(document, "two/*", "x") {
+		t.Error("set a key that wasn't there")
+	}
+	standIn, err := StandInFile("/h/.local/share/amp/secrets.json",
+		[]byte(`{"apiKey@https://ampcode.com/":"amp-real","other":"keep"}`), []string{"apiKey@https:~1~1ampcode.com~1"})
+	if err != nil || strings.Contains(string(standIn), "amp-real") || !strings.Contains(string(standIn), "keep") {
+		t.Errorf("stand-in %s %v", standIn, err)
+	}
+}
