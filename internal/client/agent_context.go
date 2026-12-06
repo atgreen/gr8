@@ -17,7 +17,7 @@ import (
 const sandboxContext = `You are running inside gr8, a sandbox on the user's own machine. Its limits are enforced outside you; nothing you run can change them.
 
 - Network: only the hostnames the user's policy allows resolve and connect. Any other host fails, typically as "could not resolve host". gr8 asks the user at their terminal whether to allow it. Don't retry, try mirrors, or look for another way round: tell the user which host was refused, and that they can answer gr8's prompt or start again with gr8 --allow HOST.%s
-- Files: you can write the working directory and the paths the user granted; the rest is read-only, and your home directory is private and temporary apart from those grants. Git's hooks and .git/config, .husky, .vscode, .idea, .envrc, .mcp.json, .claude/settings.json, .claude/settings.local.json, .codex's config, hooks and rules, and .gr8 are read-only by design, as are the same in your own ~/.claude and ~/.codex, because they run code on the user's machine later: say so rather than trying chmod or copies. For the same reason git remote add and git push -u fail.
+- Files: you can write the working directory and the paths the user granted; the rest is read-only, and your home directory is private and temporary apart from those grants. Git's hooks and .git/config, .husky, .vscode, .idea, .envrc and .gr8 are read-only by design, as is coding agents' configuration that starts MCP servers, hooks, plugins or commands or widens what they may do (.mcp.json, .claude/settings.json, .codex/config.toml, .gemini/settings.json, .cursor/mcp.json, opencode.json and the like), in the project and in your own home, because they run code on the user's machine later: say so rather than trying chmod or copies. For the same reason git remote add and git push -u fail.
 - Credentials: tokens you can see may be stand-ins that gr8's proxy replaces with the real ones for the right host. Don't print, copy or send them elsewhere. Some credentials you never see: a client certificate the proxy presents for you, and an SSH key with which it logs in to a host the user named, so ssh and git over SSH to that host work with no key here. Such an SSH connection runs commands, as git does, but not an interactive shell; its host key is certified by gr8, so don't turn off ssh's host key checking. If git signs your commits here, it does so through gr8's agent with a key you never see; if signing fails, tell the user rather than committing unsigned (--no-gpg-sign) or changing git's signing settings.
 - A server you start can't be reached from the user's browser unless gr8 was started with --publish PORT; if they need it, tell them so.`
 
@@ -45,6 +45,12 @@ func agentContext(namespace string) string {
 type agentContextFlag struct {
 	flags func(context string) []string
 	set   func(arguments []string) bool
+	// subcommand, when the agent has commands, says after how many of its arguments
+	// the flags go, or that they can't go with these arguments; without it they go
+	// first.
+	subcommand func(arguments []string) (int, bool)
+	// start is the command run with no arguments, named so its flags can follow it.
+	start []string
 }
 
 // agentContextFlags are, by the command's name, how gr8 tells an agent its context.
@@ -77,6 +83,56 @@ var agentContextFlags = map[string]agentContextFlag{
 			return false
 		},
 	},
+	"pi":     {flags: appendSystemPrompt, set: appendSystemPromptSet},
+	"auggie": {flags: appendSystemPrompt, set: appendSystemPromptSet},
+	// droid's root command takes the flag, and droid exec has options of its own,
+	// the flag among them; its other commands don't.
+	"droid": {
+		flags:      appendSystemPrompt,
+		set:        appendSystemPromptSet,
+		subcommand: func(arguments []string) (int, bool) { return commandFirst(arguments, "exec") },
+	},
+	// goose appends --system to its prompt in a session or a run, and goose alone
+	// starts a session; --system can't go with a recipe.
+	"goose": {
+		flags: func(context string) []string { return []string{"--system", context} },
+		set: func(arguments []string) bool {
+			return slices.ContainsFunc(arguments, func(argument string) bool {
+				return argument == "--system" || strings.HasPrefix(argument, "--system=") ||
+					argument == "--recipe" || strings.HasPrefix(argument, "--recipe=")
+			})
+		},
+		subcommand: func(arguments []string) (int, bool) {
+			if len(arguments) == 0 {
+				return 0, true
+			}
+			return 1, arguments[0] == "session" || arguments[0] == "run"
+		},
+		start: []string{"session"},
+	},
+}
+
+// commandFirst says where an agent's flags go when its first argument is one of
+// commands: after it; with no command, an option or nothing first, after the
+// agent's name; and with another command, nowhere.
+func commandFirst(arguments []string, commands ...string) (int, bool) {
+	switch {
+	case len(arguments) == 0 || strings.HasPrefix(arguments[0], "-"):
+		return 0, true
+	case slices.Contains(commands, arguments[0]):
+		return 1, true
+	}
+	return 0, false
+}
+
+// appendSystemPrompt is the --append-system-prompt flag that Pi, Auggie and Droid
+// share, set by the user when it or its -file form is among arguments.
+func appendSystemPrompt(context string) []string { return []string{"--append-system-prompt", context} }
+
+func appendSystemPromptSet(arguments []string) bool {
+	return slices.ContainsFunc(arguments, func(argument string) bool {
+		return strings.HasPrefix(argument, "--append-system-prompt")
+	})
 }
 
 // tomlString is text as a TOML basic string.
@@ -119,6 +175,15 @@ func withContext(command []string, context string) []string {
 	if !ok || agent.set(command[1:]) {
 		return command
 	}
-	extra := agent.flags(context)
-	return append(append([]string{command[0]}, extra...), command[1:]...)
+	arguments, at := command[1:], 0
+	if agent.subcommand != nil {
+		var ok bool
+		if at, ok = agent.subcommand(arguments); !ok {
+			return command
+		}
+		if len(arguments) == 0 {
+			arguments, at = agent.start, len(agent.start)
+		}
+	}
+	return slices.Concat(command[:1], arguments[:at], agent.flags(context), arguments[at:])
 }

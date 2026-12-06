@@ -180,11 +180,15 @@ and ends with it.
 
 An agent that doesn't know it's sandboxed treats a refused host as a network
 fault: it retries, tries mirrors, or looks for another way round. So gr8 tells the
-agents it knows, for now Claude Code, through `--append-system-prompt`: which hosts
-it can reach and what to tell you when one is refused (answer gr8's prompt, or
-`gr8 --allow HOST`); which files are read-only and why; that its tokens may be
-stand-ins; and that a server it starts needs `--publish`. A command that already passes `--append-system-prompt` keeps its
-own.
+agents it knows how to tell: which hosts it can reach and what to tell you when one
+is refused (answer gr8's prompt, or `gr8 --allow HOST`); which files are read-only
+and why; that its tokens may be stand-ins; and that a server it starts needs
+`--publish`. Claude Code, Pi, Auggie and Droid (and `droid exec`) are told with
+`--append-system-prompt`, Codex with `developer_instructions`, and Goose with
+`--system` in a session or a run (`goose` alone runs `goose session`). A command that
+already passes its own keeps it. The other agents gr8 knows (Gemini CLI, Copilot
+CLI, Amp, Cursor Agent, Cline, OpenCode, Kilo Code and Aider) have no such flag and
+aren't told yet.
 
 ## What the command sees
 
@@ -201,8 +205,10 @@ the host:
 - **Files that run code later.** Some files in a writable directory run programs
   later, on the host, outside any sandbox: git's hooks and config (`core.hooksPath`,
   filters and `fsmonitor` name programs), husky's hooks, `.vscode` and `.idea`,
-  direnv's `.envrc`, the agent configuration that starts MCP servers and hooks
-  (`.mcp.json`, `.claude/settings.json` and `settings.local.json`), and gr8's own
+  direnv's `.envrc`, the coding agents' configuration that starts MCP servers,
+  hooks, plugins or commands, or widens what an agent may do unasked (`.mcp.json`,
+  `.claude/settings.json` and `settings.local.json`, and their like for each agent
+  below), and gr8's own
   `.gr8` policies, whose scripts run on the host. The command can read these but not
   change them, in the working directory and in each writable grant, including a
   worktree's shared git directory and each submodule's repository under
@@ -218,6 +224,23 @@ the host:
   working directory, `.codex/config.toml`, `hooks.json` and `rules` are read-only
   too. (`~/.claude.json` can name MCP
   servers as well, but Claude Code rewrites it every run, so it stays writable.)
+  The other agents gr8 knows get their own state, and what in it runs code later
+  is read-only, in your home and in the project:
+
+  | Command | Writable state | Read-only configuration |
+  |---|---|---|
+  | `opencode` | `~/.local/share/opencode`, `~/.config/opencode`, `~/.cache/opencode`, `~/.local/state/opencode`, `~/.opencode` | `opencode.json(c)`, `config.json`, and `plugin(s)`, `command(s)`, `agent(s)` in its config directories and `.opencode` |
+  | `kilo`, `kilocode` | `~/.local/share/kilo`, `~/.local/share/kilo-uts`, `~/.config/kilo`, `~/.cache/kilo`, `~/.local/state/kilo`, `~/.kilo` | as OpenCode's, `kilo.json(c)`, `.kilo/mcp.json`, `.kilocode`, `.kilocodemodes` |
+  | `gemini` | `~/.gemini` | `settings.json`, `.env`, `commands`, `extensions`, `policies`, `trustedFolders.json` |
+  | `copilot` | `~/.copilot`, `~/.cache/copilot` | `settings.json`, `mcp-config*`, `lsp-config*`, `permissions-config*`, `hooks`, `extensions`, `installed-plugins`; `.github/copilot/settings*.json`, `.github/hooks`, `.github/mcp.json`, `.github/lsp.json` |
+  | `amp` | `~/.config/amp`, `~/.local/share/amp`, `~/.cache/amp`, `~/.amp` | `settings.json`, `plugins`, `tools`; `.amp/settings.json`, `.amp/plugins` |
+  | `cursor-agent`, `agent` | `~/.cursor`, `~/.config/cursor`, `~/.local/share/cursor-agent` | `cli-config.json` (`cli.json` in a project), `mcp.json`, `sandbox.json`, `hooks.json`, `commands`, `plugins` |
+  | `cline` | `~/.cline` | `hooks`, `plugins`, `data/settings/cline_mcp_settings.json`; `.clinerules/hooks` |
+  | `goose` | `~/.config/goose`, `~/.local/share/goose`, `~/.local/state/goose` | `config.yaml`, `permission.yaml`, `settings.json`, `recipes`; `.goose/recipes`, `.agents/plugins` |
+  | `pi` | `~/.pi` | `agent/settings.json`, `mcp.json`, `extensions`, `tools`, `trust.json`; `.pi/settings.json`, `mcp.json`, `extensions` |
+  | `auggie` | `~/.augment` | `settings.json`, `commands`, `plugins`, `extensions`; `.augment/settings.local.json`, `daemon-config*.json` |
+  | `droid` | `~/.factory` | `settings.json`, `settings.local.json`, `hooks.json`, `mcp.json`, `hooks`, `commands`, `droids`, `automations`, `worktree-setups` |
+  | `aider` | `~/.aider` (reads `~/.aider.conf.yml`) | `.aider/oauth-keys.env`; `.aider.conf.yml`, whose `lint-cmd` and `test-cmd` run commands |
   Only a file that exists can be kept read-only: one the command makes is named when
   the run ends, to check before you trust it.
 - **Hidden files.** A file the command can read can end up in what it sends to an
@@ -794,9 +817,8 @@ from the run's Gr8Run, so gr8 does only what is left inside the Pod:
 
 - confines the command with Landlock: it may write the working directory, `$HOME`,
   `/tmp` and what `--rw` or the policy grants, and read the rest;
-- tells the agent it is sandboxed, as `--append-system-prompt` for Claude Code and
-  `developer_instructions` for Codex, and in `GR8_AGENT_CONTEXT` for a wrapper that
-  starts the agent itself;
+- tells the agent it is sandboxed, as [above](#what-an-agent-is-told), and in
+  `GR8_AGENT_CONTEXT` for a wrapper that starts the agent itself;
 - passes signals on to the command, reaps every process that ends, as PID 1 must, and
   exits with the command's status.
 

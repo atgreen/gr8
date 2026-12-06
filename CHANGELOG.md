@@ -7,6 +7,18 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
 
 ## [Unreleased]
 
+### Added
+
+- gr8 knows twelve more coding agents (podster-umv6.1): OpenCode, Kilo Code, Gemini
+  CLI, Copilot CLI, Amp, Cursor Agent, Cline, Goose, Pi, Auggie, Droid and Aider. Each
+  gets its own state in your home, as agent-safehouse's profiles grant it and as each
+  agent's source shows, and what in it, or in the project, starts MCP servers, hooks,
+  plugins or commands, or widens what the agent may do, is read-only: `.gemini/settings.json`,
+  `opencode.json`, `.cursor/mcp.json`, `.factory/hooks.json`, `.github/copilot/settings.json`,
+  `.aider.conf.yml` and the like (see the table in docs/gr8.md). Pi, Auggie and Droid
+  are told they're sandboxed with `--append-system-prompt`, and Goose with `--system`.
+  `--login` for these agents comes separately.
+
 ## [v0.1.8] — 2026-12-02
 
 ### Fixed
