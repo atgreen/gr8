@@ -297,3 +297,80 @@ func TestALoginReadsTokensUnderAKeyHoldingAURLOrAName(t *testing.T) {
 		t.Error("a key path with a comma was accepted")
 	}
 }
+
+func TestTheOtherAgentsLoginsReadTheirOwnFiles(t *testing.T) {
+	// podster-umv6.3: each preset reads its tool's own file, as the tool's source
+	// writes it, and the sandbox's copy holds stand-ins at its tokens alone.
+	for name, tc := range map[string]struct {
+		file, contents string
+		want           LoginTokens
+	}{
+		"gemini": {".gemini/oauth_creds.json",
+			`{"access_token":"ya29.a","refresh_token":"1//r","expiry_date":1795000000000,"token_type":"Bearer","id_token":"keep"}`,
+			LoginTokens{"ya29.a", "1//r", 1795000000000}},
+		"opencode-chatgpt": {".local/share/opencode/auth.json",
+			`{"openai":{"type":"oauth","access":"eyJ.a","refresh":"rt_r","expires":1795000000000,"accountId":"keep"},"github-copilot":{"type":"oauth","access":"gho_c","refresh":"gho_c","expires":0}}`,
+			LoginTokens{"eyJ.a", "rt_r", 1795000000000}},
+		"opencode-copilot": {".local/share/opencode/auth.json",
+			`{"github-copilot":{"type":"oauth","access":"gho_c","refresh":"gho_c","expires":0}}`,
+			LoginTokens{"gho_c", "gho_c", 0}},
+		"kilo-chatgpt": {".local/share/kilo/auth.json",
+			`{"openai":{"type":"oauth","access":"eyJ.k","refresh":"rt_k","expires":1795000000000}}`,
+			LoginTokens{"eyJ.k", "rt_k", 1795000000000}},
+		"kilo-copilot": {".local/share/kilo/auth.json",
+			`{"github-copilot":{"type":"oauth","access":"gho_k","refresh":"gho_k","expires":0}}`,
+			LoginTokens{"gho_k", "gho_k", 0}},
+		"cline-chatgpt": {".cline/data/settings/providers.json",
+			`{"version":1,"providers":{"openai-codex":{"settings":{"auth":{"accessToken":"eyJ.c","refreshToken":"rt_c","expiresAt":1795000000000,"accountId":"keep"}}}}}`,
+			LoginTokens{"eyJ.c", "rt_c", 1795000000000}},
+		"goose-chatgpt": {".config/goose/chatgpt_codex/tokens.json",
+			`{"access_token":"eyJ.g","refresh_token":"rt_g","expires_at":"2026-11-26T12:00:00Z","account_id":"keep"}`,
+			LoginTokens{"eyJ.g", "rt_g", 1795694400000}},
+		"auggie": {".augment/session.json",
+			`{"accessToken":"real-session","tenantURL":"https://d7.api.augmentcode.com/","scopes":["email"]}`,
+			LoginTokens{AccessToken: "real-session"}},
+		"copilot": {".copilot/config.json",
+			`{"copilotTokens":{"https://github.com:octocat":"gho_p"},"lastLoggedInUser":{"login":"octocat"}}`,
+			LoginTokens{AccessToken: "gho_p"}},
+		"amp": {".local/share/amp/secrets.json", `{"apiKey@https://ampcode.com/":"sgamp_a"}`,
+			LoginTokens{AccessToken: "sgamp_a"}},
+		"aider-anthropic": {".aider.conf.yml", "anthropic-api-key: sk-ant-api\nmodel: sonnet\n",
+			LoginTokens{AccessToken: "sk-ant-api"}},
+		"aider-openai": {".aider.conf.yml", "openai-api-key: sk-proj\n", LoginTokens{AccessToken: "sk-proj"}},
+	} {
+		login, ok := presetLogins[name]
+		if !ok {
+			t.Errorf("no preset %s", name)
+			continue
+		}
+		if err := login.validate(name); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		home := t.TempDir()
+		writeHomeFile(t, home, tc.file, tc.contents)
+		tokens, err := login.HostTokens(home)
+		if err != nil || tokens != tc.want {
+			t.Errorf("%s: tokens %+v %v", name, tokens, err)
+			continue
+		}
+		path, keys, _ := strings.Cut(login.PlaceholderArg(home), "#")
+		standIn, err := sandbox.StandInFile(path, []byte(tc.contents), strings.Split(keys, ","))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for _, real := range []string{tc.want.AccessToken, tc.want.RefreshToken} {
+			if real != "" && strings.Contains(string(standIn), real) {
+				t.Errorf("%s: the sandbox's copy shows %s: %s", name, real, standIn)
+			}
+		}
+		if strings.Contains(tc.contents, "keep") && !strings.Contains(string(standIn), "keep") {
+			t.Errorf("%s: the rest of the file was lost: %s", name, standIn)
+		}
+	}
+	// A login whose tool must be told to keep its token in a file says how.
+	_, err := presetLogins["copilot"].HostTokens(t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "storeTokenPlaintext") {
+		t.Errorf("copilot without its file: %v", err)
+	}
+}

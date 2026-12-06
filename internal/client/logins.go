@@ -61,6 +61,9 @@ type Login struct {
 	// start fetches from downloads.claude.ai, and gr8's prompt for it took the keys
 	// typed next.
 	Allow []string `json:"allow,omitempty"`
+	// SignIn says how to sign in so the tool keeps its login in File, when its
+	// default is elsewhere, such as the system keyring.
+	SignIn string `json:"signIn,omitempty"`
 }
 
 // LoginInject says where the access token goes, and how.
@@ -105,6 +108,118 @@ var presetLogins = map[string]Login{
 		Inject:      LoginInject{Hosts: []string{"chatgpt.com"}},
 		Refresh:     &LoginRefresh{Hosts: []string{"auth.openai.com"}, Path: "/oauth/token"},
 	},
+	// The other agents' logins that fit (podster-umv6.3), each as the agent's own
+	// source writes it. Gemini CLI signed in with Google keeps a Google OAuth token,
+	// which goes to Code Assist and the userinfo endpoint and is refreshed at Google's
+	// token endpoint.
+	"gemini": {
+		Commands:     []string{"gemini"},
+		File:         ".gemini/oauth_creds.json",
+		AccessToken:  "access_token",
+		RefreshToken: "refresh_token",
+		ExpiresAt:    "expiry_date",
+		Inject:       LoginInject{Hosts: []string{"cloudcode-pa.googleapis.com", "www.googleapis.com"}},
+		Refresh:      &LoginRefresh{Hosts: []string{"oauth2.googleapis.com"}, Path: "/token"},
+		Allow:        []string{"accounts.google.com", "codeassist.google.com", "play.googleapis.com"},
+		SignIn: "start gemini and choose Login with Google; GEMINI_FORCE_ENCRYPTED_FILE_STORAGE " +
+			"keeps it in the keyring instead",
+	},
+	"opencode-chatgpt": chatGPTLogin([]string{"opencode"}, ".local/share/opencode/auth.json", "openai/",
+		"opencode auth login, choosing OpenAI and ChatGPT"),
+	"opencode-copilot": copilotLogin([]string{"opencode"}, ".local/share/opencode/auth.json",
+		"opencode auth login, choosing GitHub Copilot"),
+	// Kilo is OpenCode's fork, with its file; its own Kilo account isn't a login gr8
+	// can carry: it signs each refresh with a key of its own and checks the token's
+	// claims.
+	"kilo-chatgpt": chatGPTLogin([]string{"kilo", "kilocode"}, ".local/share/kilo/auth.json", "openai/",
+		"kilo auth login, choosing OpenAI and ChatGPT"),
+	"kilo-copilot": copilotLogin([]string{"kilo", "kilocode"}, ".local/share/kilo/auth.json",
+		"kilo auth login, choosing GitHub Copilot"),
+	"cline-chatgpt": func() Login {
+		login := chatGPTLogin([]string{"cline"}, ".cline/data/settings/providers.json", "",
+			"sign in to the OpenAI Codex provider in cline")
+		const auth = "providers/openai-codex/settings/auth/"
+		login.AccessToken, login.RefreshToken, login.ExpiresAt = auth+"accessToken", auth+"refreshToken", auth+"expiresAt"
+		return login
+	}(),
+	"goose-chatgpt": func() Login {
+		login := chatGPTLogin([]string{"goose"}, ".config/goose/chatgpt_codex/tokens.json", "",
+			"goose configure, choosing ChatGPT")
+		login.AccessToken, login.RefreshToken, login.ExpiresAt = "access_token", "refresh_token", "expires_at"
+		login.ExpiresUnit = "rfc3339"
+		return login
+	}(),
+	// Auggie's token goes to the user's own tenant, and never expires.
+	"auggie": {
+		Commands:    []string{"auggie"},
+		File:        ".augment/session.json",
+		AccessToken: "accessToken",
+		Inject:      LoginInject{Hosts: []string{"*.api.augmentcode.com"}},
+		Allow:       []string{"auth.augmentcode.com", "app.augmentcode.com"},
+		SignIn:      "auggie login",
+	},
+	// Copilot CLI keeps its GitHub token in the keyring unless told otherwise, under
+	// its user's login, and uses it as it stands for GitHub and Copilot.
+	"copilot": {
+		Commands:    []string{"copilot"},
+		File:        ".copilot/config.json",
+		AccessToken: "copilotTokens/*",
+		Inject:      LoginInject{Hosts: []string{"api.github.com", "*.githubcopilot.com"}},
+		Allow:       []string{"github.com", "copilot-telemetry.githubusercontent.com"},
+		SignIn:      "turn on Copilot CLI's storeTokenPlaintext setting, then /login",
+	},
+	"amp": {
+		Commands:    []string{"amp"},
+		File:        ".local/share/amp/secrets.json",
+		AccessToken: "apiKey@https:~1~1ampcode.com~1",
+		Inject:      LoginInject{Hosts: []string{"ampcode.com"}},
+		SignIn:      "amp login",
+	},
+	// Aider has no login of its own: these are the API keys in its configuration.
+	"aider-anthropic": {
+		Commands:    []string{"aider"},
+		File:        ".aider.conf.yml",
+		AccessToken: "anthropic-api-key",
+		Inject:      LoginInject{Hosts: []string{"api.anthropic.com"}, Header: "x-api-key", Template: "{{ .Token }}"},
+		SignIn:      "put anthropic-api-key in ~/.aider.conf.yml",
+	},
+	"aider-openai": {
+		Commands:    []string{"aider"},
+		File:        ".aider.conf.yml",
+		AccessToken: "openai-api-key",
+		Inject:      LoginInject{Hosts: []string{"api.openai.com"}},
+		SignIn:      "put openai-api-key in ~/.aider.conf.yml",
+	},
+}
+
+// chatGPTLogin is an agent's ChatGPT login under prefix in file, as OpenCode keeps
+// it: the token goes to chatgpt.com and is refreshed at auth.openai.com, as Codex's
+// is.
+func chatGPTLogin(commands []string, file, prefix, signIn string) Login {
+	return Login{
+		Commands:     commands,
+		File:         file,
+		AccessToken:  prefix + "access",
+		RefreshToken: prefix + "refresh",
+		ExpiresAt:    prefix + "expires",
+		Inject:       LoginInject{Hosts: []string{"chatgpt.com"}},
+		Refresh:      &LoginRefresh{Hosts: []string{"auth.openai.com"}, Path: "/oauth/token"},
+		SignIn:       signIn,
+	}
+}
+
+// copilotLogin is OpenCode's GitHub Copilot login: one GitHub token, kept as both
+// its access and refresh token and sent as it stands to Copilot, so both need the
+// stand-in and nothing refreshes it.
+func copilotLogin(commands []string, file, signIn string) Login {
+	return Login{
+		Commands:     commands,
+		File:         file,
+		AccessToken:  "github-copilot/access",
+		RefreshToken: "github-copilot/refresh",
+		Inject:       LoginInject{Hosts: []string{"api.githubcopilot.com"}},
+		SignIn:       signIn,
+	}
 }
 
 // Logins returns the logins gr8 knows: its presets, and those in
@@ -293,9 +408,20 @@ func (login Login) readFile(home string) (map[string]any, error) {
 	return document, nil
 }
 
+// signIn says how to sign in so the login's file holds it.
+func (login Login) signIn() string {
+	if login.SignIn != "" {
+		return "sign in first: " + login.SignIn
+	}
+	return "log in with the tool first"
+}
+
 // HostTokens reads the login's tokens from the tool's own file.
 func (login Login) HostTokens(home string) (LoginTokens, error) {
 	document, err := login.readFile(home)
+	if errors.Is(err, os.ErrNotExist) {
+		return LoginTokens{}, fmt.Errorf("there is no ~/%s; %s", login.File, login.signIn())
+	}
 	if err != nil {
 		return LoginTokens{}, err
 	}
@@ -304,7 +430,7 @@ func (login Login) HostTokens(home string) (LoginTokens, error) {
 		tokens.AccessToken, _ = value.(string)
 	}
 	if tokens.AccessToken == "" {
-		return LoginTokens{}, fmt.Errorf("~/%s holds no %s; log in with the tool first", login.File, login.AccessToken)
+		return LoginTokens{}, fmt.Errorf("~/%s holds no %s; %s", login.File, login.AccessToken, login.signIn())
 	}
 	if login.RefreshToken != "" {
 		if value, ok := sandbox.LookupKey(document, login.RefreshToken); ok {

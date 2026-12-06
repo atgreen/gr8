@@ -23,6 +23,20 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   under `"apiKey@https://ampcode.com/"`, and Copilot CLI its token under
   `"https://github.com:<login>"`, so neither could be described before. A key path
   holding `,` or `#` is refused, as the sandbox couldn't read it.
+- `gr8 --login` knows the other agents' logins that fit (podster-umv6.3): `gemini`,
+  `opencode-chatgpt`, `opencode-copilot`, `kilo-chatgpt`, `kilo-copilot`, `cline-chatgpt`,
+  `goose-chatgpt`, `copilot`, `auggie`, `amp`, and Aider's API keys as `aider-anthropic`
+  and `aider-openai`. Each reads the agent's own file, and when the file isn't there,
+  gr8 says how to sign in so it is, such as Copilot CLI's `storeTokenPlaintext`.
+  docs/gr8.md lists the logins gr8 can't carry, and why.
+
+### Fixed
+
+- Two logins kept in one file no longer show each other's real tokens in the sandbox
+  (podster-umv6.3). Each login's stand-in copy was made from the real file and bound
+  over it in turn, so the last copy held the other login's real token. They now share
+  one copy with stand-ins for both. No login gr8 knew shared a file before
+  OpenCode's and Kilo's.
 
 ## [v0.1.8] — 2026-12-02
 
