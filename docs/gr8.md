@@ -637,7 +637,30 @@ by renaming a new `auth.json` into place, which the sandbox's stand-in copy does
 allow, so a refresh inside the sandbox reaches the Secret but not Codex's copy: the
 turn that hit an expired token fails, and the next one works with the new token. gr8
 marks the stand-in copy refreshed when the run starts, so Codex doesn't retry that on
-every request. Describe any other tool's login in `~/.config/gr8/logins.yaml`:
+every request. gr8 also knows these logins of other agents, each read from the agent's own file:
+
+| Login | Command | File in `~` | Token goes to | Sign in |
+|---|---|---|---|---|
+| `gemini` | `gemini` | `.gemini/oauth_creds.json` | `cloudcode-pa.googleapis.com`, `www.googleapis.com`; refreshed at `oauth2.googleapis.com` | Login with Google, without `GEMINI_FORCE_ENCRYPTED_FILE_STORAGE` |
+| `opencode-chatgpt`, `opencode-copilot` | `opencode` | `.local/share/opencode/auth.json` | `chatgpt.com`, refreshed at `auth.openai.com`; `api.githubcopilot.com` | `opencode auth login` |
+| `kilo-chatgpt`, `kilo-copilot` | `kilo`, `kilocode` | `.local/share/kilo/auth.json` | as OpenCode's | `kilo auth login` |
+| `cline-chatgpt` | `cline` | `.cline/data/settings/providers.json` | `chatgpt.com`, refreshed at `auth.openai.com` | the OpenAI Codex provider |
+| `goose-chatgpt` | `goose` | `.config/goose/chatgpt_codex/tokens.json` | `chatgpt.com`, refreshed at `auth.openai.com` | `goose configure`, ChatGPT |
+| `copilot` | `copilot` | `.copilot/config.json` | `api.github.com`, `*.githubcopilot.com` | turn on `storeTokenPlaintext`, then `/login` |
+| `auggie` | `auggie` | `.augment/session.json` | your tenant, `*.api.augmentcode.com` | `auggie login` |
+| `amp` | `amp` | `.local/share/amp/secrets.json` | `ampcode.com` | `amp login` |
+| `aider-anthropic`, `aider-openai` | `aider` | `.aider.conf.yml` (`anthropic-api-key`, `openai-api-key`) | `api.anthropic.com` as `x-api-key`; `api.openai.com` | put the key there |
+
+OpenCode's and Kilo's two logins share a file; carried together, the sandbox's copy
+holds stand-ins for both. Some logins aren't ones gr8 can carry, and their agents
+still run sandboxed without them: Kilo's own account signs each refresh with a key
+of its own and checks the token's claims; Cline's own account refreshes in a form
+of its own; Droid encrypts its credentials file; Goose's Copilot login trades its
+token for another; Aider's `.env` files aren't JSON or YAML; and Pi's and Cursor
+Agent's logins read the token itself, which a stand-in can't satisfy. For those, use
+an API key, or a login above that the agent also offers.
+
+Describe any other tool's login in `~/.config/gr8/logins.yaml`:
 
 ```yaml
 acme:

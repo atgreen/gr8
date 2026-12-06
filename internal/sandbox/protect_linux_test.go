@@ -276,3 +276,29 @@ func TestASharedHomeKeepsEveryAgentsConfigReadOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestTwoLoginsInOneFileShareOneStandIn(t *testing.T) {
+	// podster-umv6.3: OpenCode keeps its ChatGPT and Copilot logins in one auth.json.
+	// Each login's stand-in copy was made from the real file and bound over it in
+	// turn, so the last one showed the other login's real token.
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "h"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "h/auth.json"),
+		[]byte(`{"openai":{"access":"real-o"},"github-copilot":{"access":"real-c"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files := readPlaceholders(root, []string{"/h/auth.json#openai/access", "/h/auth.json#github-copilot/access"})
+	if len(files) != 1 || !reflect.DeepEqual(files[0].keys, []string{"openai/access", "github-copilot/access"}) {
+		t.Fatalf("placeholders %+v", files)
+	}
+	standIn, err := StandInFile(files[0].path, files[0].real, files[0].keys)
+	if err != nil || strings.Contains(string(standIn), "real-") {
+		t.Errorf("stand-in %s %v", standIn, err)
+	}
+	// A whole-file stand-in for the same path stands in for every token there.
+	if files := readPlaceholders(root, []string{"/h/auth.json#openai/access", "/h/auth.json"}); len(files) != 1 || files[0].keys != nil {
+		t.Errorf("with a whole-file placeholder %+v", files)
+	}
+}

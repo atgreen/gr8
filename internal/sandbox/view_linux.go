@@ -246,19 +246,32 @@ type placeholderFile struct {
 
 // readPlaceholders reads the real files config's placeholders (PATH or PATH#keys)
 // name; one that can't be read is left out, as there is nothing to stand in for.
+// Placeholders for one file become one, standing in for all their keys: each is made
+// from the real file, so a second bound over the first would show the first's real
+// tokens (podster-umv6.3). A placeholder without keys stands in for every token.
 func readPlaceholders(hostRoot string, placeholders []string) []placeholderFile {
 	var files []placeholderFile
+	seen := map[string]int{}
 	for _, placeholder := range placeholders {
 		path, keyList, _ := strings.Cut(placeholder, "#")
+		var keys []string
+		if keyList != "" {
+			keys = strings.Split(keyList, ",")
+		}
+		if index, ok := seen[path]; ok {
+			if files[index].keys != nil && keys != nil {
+				files[index].keys = append(files[index].keys, keys...)
+			} else {
+				files[index].keys = nil
+			}
+			continue
+		}
 		real, err := os.ReadFile(filepath.Join(hostRoot, path))
 		if err != nil {
 			continue
 		}
-		file := placeholderFile{path: path, real: real}
-		if keyList != "" {
-			file.keys = strings.Split(keyList, ",")
-		}
-		files = append(files, file)
+		seen[path] = len(files)
+		files = append(files, placeholderFile{path: path, real: real, keys: keys})
 	}
 	return files
 }
