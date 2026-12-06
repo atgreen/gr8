@@ -18,6 +18,11 @@ repository are in the [gr8s changelog](https://github.com/atgreen/gr8s/blob/main
   `.aider.conf.yml` and the like (see the table in docs/gr8.md). Pi, Auggie and Droid
   are told they're sandboxed with `--append-system-prompt`, and Goose with `--system`.
   `--login` for these agents comes separately.
+- A login's key paths can name a key holding `/` or `~`, as a JSON Pointer does with
+  `~1` and `~0`, and `*` names a map's only entry (podster-umv6.2). Amp keeps its key
+  under `"apiKey@https://ampcode.com/"`, and Copilot CLI its token under
+  `"https://github.com:<login>"`, so neither could be described before. A key path
+  holding `,` or `#` is refused, as the sandbox couldn't read it.
 
 ## [v0.1.8] — 2026-12-02
 

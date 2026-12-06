@@ -209,6 +209,67 @@ const StandInToken = "gr8s-injected"
 // sandbox sees it: with StandInToken at each of keys (paths split on /), keeping
 // everything else, in the file's own format (YAML for .yaml and .yml, else JSON).
 // Without keys, every accessToken and refreshToken (StandInCredentials).
+// A key path names a value in a credentials file: keys split on /, within which ~1
+// is / and ~0 is ~, as in a JSON Pointer (RFC 6901), and * is a map's only entry, for
+// a key that holds a user's name (podster-umv6.2).
+func keyPath(path string) []string {
+	keys := strings.Split(path, "/")
+	for i, key := range keys {
+		keys[i] = strings.ReplaceAll(strings.ReplaceAll(key, "~1", "/"), "~0", "~")
+	}
+	return keys
+}
+
+// entry is the key of object that key names, if object has it.
+func entry(object map[string]any, key string) (string, bool) {
+	if key == "*" {
+		if len(object) != 1 {
+			return "", false
+		}
+		for only := range object {
+			return only, true
+		}
+	}
+	_, ok := object[key]
+	return key, ok
+}
+
+// LookupKey is the value at path in document.
+func LookupKey(document map[string]any, path string) (any, bool) {
+	var node any = document
+	for _, key := range keyPath(path) {
+		object, ok := node.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if key, ok = entry(object, key); !ok {
+			return nil, false
+		}
+		node = object[key]
+	}
+	return node, true
+}
+
+// SetKey sets the value at path in document, when it is there.
+func SetKey(document map[string]any, path string, value any) bool {
+	keys := keyPath(path)
+	object := document
+	for _, key := range keys[:len(keys)-1] {
+		key, ok := entry(object, key)
+		if !ok {
+			return false
+		}
+		if object, ok = object[key].(map[string]any); !ok {
+			return false
+		}
+	}
+	key, ok := entry(object, keys[len(keys)-1])
+	if ok {
+		object[key] = value
+	}
+	return ok
+}
+
 // standInNow prefixes a StandInFile key whose value becomes the current time.
 const standInNow = "@now:"
 
@@ -235,21 +296,7 @@ func StandInFile(path string, contents []byte, keys []string) ([]byte, error) {
 		if refreshed, ok := strings.CutPrefix(key, standInNow); ok {
 			key, value = refreshed, time.Now().UTC().Format(time.RFC3339)
 		}
-		parts := strings.Split(key, "/")
-		object := document
-		for _, part := range parts[:len(parts)-1] {
-			next, ok := object[part].(map[string]any)
-			if !ok {
-				object = nil
-				break
-			}
-			object = next
-		}
-		if object != nil {
-			if _, ok := object[parts[len(parts)-1]]; ok {
-				object[parts[len(parts)-1]] = value
-			}
-		}
+		SetKey(document, key, value)
 	}
 	if isYAML {
 		return yaml.Marshal(document)
